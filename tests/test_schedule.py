@@ -21,6 +21,7 @@ from custom_components.upkeep.schedule import (
     next_due_after_completion,
     next_due_after_skip,
     occurrence_after,
+    projected_due_dates,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -256,3 +257,25 @@ def test_task_round_trips_through_dict() -> None:
         last_completed=date(2025, 3, 1),
     )
     assert Task.from_dict(task.as_dict()) == task
+
+
+def test_projected_due_dates() -> None:
+    fixed = make(
+        ScheduleType.FIXED,
+        interval=every(1, "months"),
+        start_date=date(2025, 1, 31),
+        next_due=date(2025, 1, 31),
+    )
+    # Overdue fixed tasks project from the window start, not from years back.
+    assert projected_due_dates(fixed, date(2026, 1, 1), date(2026, 4, 1)) == [
+        date(2026, 1, 31),
+        date(2026, 2, 28),
+        date(2026, 3, 31),
+    ]
+    floating = make(ScheduleType.FLOATING, interval=every(10, "days"), next_due=date(2026, 1, 5))
+    assert projected_due_dates(floating, date(2026, 1, 10), date(2026, 2, 1)) == [
+        date(2026, 1, 15),
+        date(2026, 1, 25),
+    ]
+    archived = make(ScheduleType.ONE_OFF, next_due=date(2026, 1, 5), archived=True)
+    assert projected_due_dates(archived, date(2026, 1, 1), date(2026, 2, 1)) == []

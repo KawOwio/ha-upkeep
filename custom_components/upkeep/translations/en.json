@@ -20,7 +20,11 @@
       "fields": {
         "task_id": {
           "name": "Task ID",
-          "description": "ID of the task."
+          "description": "ID of the task. Use this or the task entity."
+        },
+        "entity_id": {
+          "name": "Task entity",
+          "description": "Upkeep task sensor, instead of a task ID."
         },
         "completed_at": {
           "name": "Completed at",
@@ -42,7 +46,11 @@
       "fields": {
         "task_id": {
           "name": "Task ID",
-          "description": "ID of the task."
+          "description": "ID of the task. Use this or the task entity."
+        },
+        "entity_id": {
+          "name": "Task entity",
+          "description": "Upkeep task sensor, instead of a task ID."
         },
         "until": {
           "name": "Until",
@@ -60,7 +68,11 @@
       "fields": {
         "task_id": {
           "name": "Task ID",
-          "description": "ID of the task."
+          "description": "ID of the task. Use this or the task entity."
+        },
+        "entity_id": {
+          "name": "Task entity",
+          "description": "Upkeep task sensor, instead of a task ID."
         }
       }
     },
@@ -128,7 +140,11 @@
       "fields": {
         "task_id": {
           "name": "Task ID",
-          "description": "ID of the task."
+          "description": "ID of the task. Use this or the task entity."
+        },
+        "entity_id": {
+          "name": "Task entity",
+          "description": "Upkeep task sensor, instead of a task ID."
         },
         "name": {
           "name": "Name",
@@ -190,7 +206,11 @@
       "fields": {
         "task_id": {
           "name": "Task ID",
-          "description": "ID of the task."
+          "description": "ID of the task. Use this or the task entity."
+        },
+        "entity_id": {
+          "name": "Task entity",
+          "description": "Upkeep task sensor, instead of a task ID."
         },
         "archived": {
           "name": "Archived",
@@ -223,6 +243,32 @@
     },
     "skip_not_fixed": {
       "message": "Only fixed tasks can skip an occurrence."
+    },
+    "task_required": {
+      "message": "Give a task ID or an Upkeep task entity."
+    },
+    "entity_not_task": {
+      "message": "{entity_id} is not an Upkeep task entity."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "overdue": {
+        "name": "Overdue tasks"
+      },
+      "due_soon": {
+        "name": "Tasks due soon"
+      }
+    },
+    "calendar": {
+      "due_dates": {
+        "name": "Due dates"
+      }
+    },
+    "todo": {
+      "due_tasks": {
+        "name": "Due tasks"
+      }
     }
   }
 }

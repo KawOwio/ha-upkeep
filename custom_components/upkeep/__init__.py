@@ -15,8 +15,7 @@ from .websocket_api import async_setup_websocket_api
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-# Platforms are added here as features land (e.g. sensors for due tasks).
-PLATFORMS: list[Platform] = []
+PLATFORMS: list[Platform] = [Platform.CALENDAR, Platform.SENSOR, Platform.TODO]
 
 type UpkeepConfigEntry = ConfigEntry[TaskManager]
 

@@ -3,8 +3,8 @@
 A custom Home Assistant integration for tracking recurring home maintenance,
 consumable replacements and service intervals.
 
-> Work in progress. The task engine, service actions and websocket API are in
-> place; entities, the sidebar panel and the dashboard card follow.
+> Work in progress. The task engine, entities, service actions and websocket
+> API are in place; the sidebar panel and the dashboard card follow.
 
 ## Task types
 
@@ -35,6 +35,16 @@ folder and restart.
 
 Go to **Settings → Devices & services → Add integration** and search for **Upkeep**.
 
+## Entities
+
+| Entity | State |
+| --- | --- |
+| `sensor.upkeep_<task>` | Next due date of each task; attributes include `status`, `last_completed`, `assignees`, `labels`. The entity is placed in the task's room |
+| `sensor.upkeep_overdue_tasks` | Number of overdue tasks |
+| `sensor.upkeep_tasks_due_soon` | Number of tasks due today or within their warning window |
+| `calendar.upkeep_due_dates` | All-day events on each task's due dates (future dates of floating tasks are a forecast) |
+| `todo.upkeep_due_tasks` | Tasks due today or overdue. Ticking one off completes the task; adding an item creates a one-off task |
+
 ## Service actions
 
 | Action | What it does |
@@ -45,6 +55,8 @@ Go to **Settings → Devices & services → Add integration** and search for **U
 | `upkeep.snooze` | Hide until a date (`until`) or for `days` |
 | `upkeep.skip` | Skip the current occurrence of a fixed task |
 | `upkeep.archive_task` | Archive or restore a task, keeping its history |
+
+Actions that act on one task take either `task_id` or the task's sensor as `entity_id`.
 
 Example:
 
@@ -60,7 +72,9 @@ data:
 ```
 
 Events for automations: `upkeep_task_due`, `upkeep_task_overdue`,
-`upkeep_task_completed`.
+`upkeep_task_completed`. The blueprint in
+`blueprints/automation/upkeep/notify_due.yaml` sends a phone notification when a
+task becomes due, optionally only for one person's tasks.
 
 ## Development
 
