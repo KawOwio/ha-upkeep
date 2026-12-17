@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Upkeep",
+        "description": "Track recurring home maintenance, consumable replacements and service intervals.",
+        "data": {
+          "name": "Name"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Upkeep is already configured."
+    }
+  }
+}
