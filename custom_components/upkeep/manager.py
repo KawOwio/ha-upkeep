@@ -29,6 +29,7 @@ from .const import (
     EVENT_TASK_COMPLETED,
     EVENT_TASK_DUE,
     EVENT_TASK_OVERDUE,
+    EVENT_TASK_UPCOMING,
     MAX_HISTORY,
     SAVE_DELAY,
     STORAGE_KEY,
@@ -370,11 +371,12 @@ class TaskManager:
             "area_id": task.area_id,
             "assignees": list(task.assignees),
             "labels": list(task.labels),
+            "notify_upcoming": task.notify_upcoming,
         }
 
     @callback
     def _check_transition(self, task: Task, today: date) -> bool:
-        """Fire due/overdue events when a task moves into those states."""
+        """Fire due/overdue/upcoming events when a task moves into those states."""
         new = compute_status(task, today)
         old = self._statuses.get(task.id)
         self._statuses[task.id] = new
@@ -384,6 +386,9 @@ class TaskManager:
             self.hass.bus.async_fire(EVENT_TASK_DUE, self._event_data(task))
         elif new is TaskStatus.OVERDUE:
             self.hass.bus.async_fire(EVENT_TASK_OVERDUE, self._event_data(task))
+        elif new is TaskStatus.UPCOMING and old is not None:
+            # Not when a task is created or loaded already inside its warning window.
+            self.hass.bus.async_fire(EVENT_TASK_UPCOMING, self._event_data(task))
         return True
 
     @callback

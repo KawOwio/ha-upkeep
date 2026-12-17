@@ -3,12 +3,17 @@
 from datetime import date
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import slugify
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
 
 from custom_components.upkeep.const import (
     CONF_NOTIFY,
@@ -17,6 +22,7 @@ from custom_components.upkeep.const import (
     DOMAIN,
     EVENT_TASK_DUE,
     EVENT_TASK_OVERDUE,
+    EVENT_TASK_UPCOMING,
 )
 from custom_components.upkeep.manager import TaskManager
 
@@ -179,3 +185,50 @@ async def test_send_test_notification_without_phones(
     hass.states.async_set("person.nobody", "home", {"device_trackers": []})
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "send_test_notification", {}, blocking=True)
+
+
+async def test_coming_up_only_for_tasks_that_ask(
+    hass: HomeAssistant,
+    manager: TaskManager,
+    phones: list[ServiceCall],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A task entering its warning window notifies only if notify_upcoming is set."""
+    events = async_capture_events(hass, EVENT_TASK_UPCOMING)
+    await create(
+        hass,
+        name="Service boiler",
+        schedule_type="one_off",
+        due_date="2026-01-25",
+        warn_days=7,
+        notify_upcoming=True,
+        assignees=["person.alex"],
+    )
+    await create(
+        hass,
+        name="Clean gutters",
+        schedule_type="one_off",
+        due_date="2026-01-25",
+        warn_days=7,
+        assignees=["person.alex"],
+    )
+    # Created inside the window: no event yet.
+    await create(
+        hass,
+        name="Already close",
+        schedule_type="one_off",
+        due_date="2026-01-20",
+        notify_upcoming=True,
+        assignees=["person.alex"],
+    )
+    await hass.async_block_till_done()
+    assert events == []
+
+    freezer.move_to("2026-01-18 00:00:05+00:00")
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert sorted(e.data["name"] for e in events) == ["Clean gutters", "Service boiler"]
+    assert [(c.data["title"], c.data["message"]) for c in phones] == [
+        ("Coming up", "Service boiler, due in 7 days")
+    ]

@@ -1,19 +1,21 @@
-"""Built-in phone notifications for due and overdue tasks.
+"""Built-in phone notifications for due, overdue and coming-up tasks.
 
-A task's notification goes to the Companion app phones of the people assigned to
-it. Each person's phones are found through the device trackers linked to their
-person entity. Tasks with nobody assigned follow the "unassigned" option.
+Due and overdue notifications are sent for every task; "coming up" ones only
+for tasks with notify_upcoming set. A task's notification goes to the
+Companion app phones of the people assigned to it. Each person's phones are
+found through the device trackers linked to their person entity. Tasks with
+nobody assigned follow the "unassigned" option.
 """
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.util import slugify
+from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_NOTIFY,
@@ -24,6 +26,7 @@ from .const import (
     DEFAULT_NOTIFY_UNASSIGNED,
     EVENT_TASK_DUE,
     EVENT_TASK_OVERDUE,
+    EVENT_TASK_UPCOMING,
     NOTIFY_UNASSIGNED_EVERYONE,
 )
 
@@ -37,7 +40,11 @@ EVENT_NOTIFICATION_ACTION = "mobile_app_notification_action"
 ACTION_DONE = "UPKEEP_DONE_"
 ACTION_SNOOZE = "UPKEEP_SNOOZE_"
 
-TITLES = {EVENT_TASK_DUE: "Due today", EVENT_TASK_OVERDUE: "Overdue"}
+TITLES = {
+    EVENT_TASK_DUE: "Due today",
+    EVENT_TASK_OVERDUE: "Overdue",
+    EVENT_TASK_UPCOMING: "Coming up",
+}
 
 
 def person_notify_services(hass: HomeAssistant, person_id: str) -> set[str]:
@@ -124,6 +131,12 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
         ):
             return
         data = event.data
+        message = data["name"]
+        if event.event_type == EVENT_TASK_UPCOMING:
+            if not data.get("notify_upcoming") or not data.get("next_due"):
+                return
+            days = (date.fromisoformat(data["next_due"]) - dt_util.now().date()).days
+            message = f"{message}, due {'tomorrow' if days == 1 else f'in {days} days'}"
         services = notify_targets(
             hass,
             data.get("assignees", []),
@@ -131,7 +144,7 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
         )
         if services:
             await async_send(
-                hass, services, TITLES[event.event_type], data["name"], _task_data(data["task_id"])
+                hass, services, TITLES[event.event_type], message, _task_data(data["task_id"])
             )
 
     @callback
@@ -151,6 +164,6 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
         except Exception:  # noqa: BLE001 - e.g. the task was deleted since the notification
             _LOGGER.warning("Could not handle notification action %s", action, exc_info=True)
 
-    for event_type in (EVENT_TASK_DUE, EVENT_TASK_OVERDUE):
+    for event_type in (EVENT_TASK_DUE, EVENT_TASK_OVERDUE, EVENT_TASK_UPCOMING):
         entry.async_on_unload(hass.bus.async_listen(event_type, on_status))
     entry.async_on_unload(hass.bus.async_listen(EVENT_NOTIFICATION_ACTION, on_action))

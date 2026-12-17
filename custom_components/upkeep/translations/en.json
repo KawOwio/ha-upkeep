@@ -108,6 +108,10 @@
           "name": "Warn days",
           "description": "How many days ahead the task counts as upcoming."
         },
+        "notify_upcoming": {
+          "name": "Notify when coming up",
+          "description": "Also send a phone notification when the task starts counting as upcoming (warn days before it's due)."
+        },
         "catch_up": {
           "name": "Catch up",
           "description": "Fixed tasks only: step through every missed occurrence instead of jumping to the next future one."
@@ -177,6 +181,10 @@
         "warn_days": {
           "name": "Warn days",
           "description": "How many days ahead the task counts as upcoming."
+        },
+        "notify_upcoming": {
+          "name": "Notify when coming up",
+          "description": "Also send a phone notification when the task starts counting as upcoming (warn days before it's due)."
         },
         "catch_up": {
           "name": "Catch up",

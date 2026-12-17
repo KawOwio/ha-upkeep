@@ -87,6 +87,9 @@ create_task:
           min: 0
           max: 365
           unit_of_measurement: days
+    notify_upcoming:
+      selector:
+        boolean:
     catch_up:
       selector:
         boolean:
@@ -152,6 +155,9 @@ update_task:
           min: 0
           max: 365
           unit_of_measurement: days
+    notify_upcoming:
+      selector:
+        boolean:
     catch_up:
       selector:
         boolean:

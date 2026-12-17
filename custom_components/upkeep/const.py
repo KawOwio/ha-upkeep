@@ -17,6 +17,7 @@ MAX_HISTORY: Final = 100
 EVENT_TASK_DUE: Final = "upkeep_task_due"
 EVENT_TASK_OVERDUE: Final = "upkeep_task_overdue"
 EVENT_TASK_COMPLETED: Final = "upkeep_task_completed"
+EVENT_TASK_UPCOMING: Final = "upkeep_task_upcoming"
 
 # Fields shared by services and the websocket API.
 ATTR_TASK_ID: Final = "task_id"
@@ -31,6 +32,7 @@ ATTR_START_DATE: Final = "start_date"
 ATTR_DUE_DATE: Final = "due_date"
 ATTR_LAST_COMPLETED: Final = "last_completed"
 ATTR_WARN_DAYS: Final = "warn_days"
+ATTR_NOTIFY_UPCOMING: Final = "notify_upcoming"
 ATTR_CATCH_UP: Final = "catch_up"
 ATTR_AREA_ID: Final = "area_id"
 ATTR_DEVICE_ID: Final = "device_id"

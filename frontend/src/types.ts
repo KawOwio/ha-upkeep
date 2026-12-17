@@ -19,6 +19,7 @@ export interface Task {
   start_date: string | null;
   due_date: string | null;
   warn_days: number;
+  notify_upcoming: boolean;
   catch_up: boolean;
   area_id: string | null;
   device_id: string | null;
@@ -60,6 +61,7 @@ export type TaskInput = Partial<
     | "start_date"
     | "due_date"
     | "warn_days"
+    | "notify_upcoming"
     | "catch_up"
     | "area_id"
     | "device_id"
