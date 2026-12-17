@@ -20,11 +20,14 @@ from .const import (
     ATTR_COMPLETED_BY,
     ATTR_DAYS,
     ATTR_NOTE,
+    ATTR_PERSON,
     ATTR_TASK_ID,
     ATTR_UNTIL,
     DOMAIN,
+    NOTIFY_UNASSIGNED_EVERYONE,
 )
 from .manager import TaskManager
+from .notifications import async_send, notify_targets
 from .schema import CREATE_FIELDS, TASK_FIELDS
 
 SERVICE_COMPLETE = "complete"
@@ -33,6 +36,7 @@ SERVICE_SKIP = "skip"
 SERVICE_CREATE_TASK = "create_task"
 SERVICE_UPDATE_TASK = "update_task"
 SERVICE_ARCHIVE_TASK = "archive_task"
+SERVICE_TEST_NOTIFICATION = "send_test_notification"
 
 ATTR_ARCHIVED = "archived"
 
@@ -68,6 +72,8 @@ SKIP_SCHEMA = vol.Schema(_TASK_ID)
 CREATE_SCHEMA = vol.Schema(CREATE_FIELDS)
 UPDATE_SCHEMA = vol.Schema({**_TASK_ID, **TASK_FIELDS})
 ARCHIVE_SCHEMA = vol.Schema({**_TASK_ID, vol.Optional(ATTR_ARCHIVED, default=True): cv.boolean})
+
+TEST_NOTIFICATION_SCHEMA = vol.Schema({vol.Optional(ATTR_PERSON): cv.entity_domain("person")})
 
 
 def get_manager(hass: HomeAssistant) -> TaskManager:
@@ -156,3 +162,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, SERVICE_ARCHIVE_TASK, archive_task, schema=ARCHIVE_SCHEMA)
+
+    async def send_test_notification(call: ServiceCall) -> ServiceResponse:
+        get_manager(hass)
+        person = call.data.get(ATTR_PERSON)
+        services = notify_targets(hass, [person] if person else [], NOTIFY_UNASSIGNED_EVERYONE)
+        if not services:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_phones")
+        await async_send(
+            hass,
+            services,
+            "Upkeep",
+            "Notifications from Upkeep will arrive like this.",
+            {"tag": "upkeep_test", "url": "/upkeep", "clickAction": "/upkeep"},
+        )
+        return {"sent_to": [f"notify.{service}" for service in sorted(services)]}
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_TEST_NOTIFICATION,
+        send_test_notification,
+        schema=TEST_NOTIFICATION_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )

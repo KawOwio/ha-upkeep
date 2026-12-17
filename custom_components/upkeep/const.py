@@ -41,3 +41,14 @@ ATTR_COMPLETED_BY: Final = "completed_by"
 ATTR_NOTE: Final = "note"
 ATTR_UNTIL: Final = "until"
 ATTR_DAYS: Final = "days"
+
+# Options: built-in phone notifications.
+CONF_NOTIFY: Final = "notify"
+CONF_NOTIFY_OVERDUE: Final = "notify_overdue"
+CONF_NOTIFY_UNASSIGNED: Final = "notify_unassigned"
+NOTIFY_UNASSIGNED_EVERYONE: Final = "everyone"
+NOTIFY_UNASSIGNED_NOBODY: Final = "nobody"
+DEFAULT_NOTIFY: Final = True
+DEFAULT_NOTIFY_OVERDUE: Final = True
+DEFAULT_NOTIFY_UNASSIGNED: Final = NOTIFY_UNASSIGNED_NOBODY
+ATTR_PERSON: Final = "person"

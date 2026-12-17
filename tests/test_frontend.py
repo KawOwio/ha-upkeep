@@ -19,7 +19,7 @@ async def test_panel_registered_and_removed(hass: HomeAssistant, entry: MockConf
     assert panel.require_admin is False
     config = panel.config["_panel_custom"]
     assert config["name"] == "upkeep-panel"
-    assert config["module_url"] == "/upkeep_static/upkeep.js?v=0.2.1"
+    assert config["module_url"] == "/upkeep_static/upkeep.js?v=0.3.0"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "upkeep" not in hass.data[DATA_PANELS]
@@ -57,7 +57,7 @@ async def test_card_resource_lifecycle(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     urls = {item["id"]: item["url"] for item in resources.async_items()}
-    assert urls == {old["id"]: "/upkeep_static/upkeep.js?v=0.2.1", other["id"]: "/local/other.js"}
+    assert urls == {old["id"]: "/upkeep_static/upkeep.js?v=0.3.0", other["id"]: "/local/other.js"}
 
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()

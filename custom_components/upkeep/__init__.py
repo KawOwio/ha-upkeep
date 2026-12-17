@@ -11,6 +11,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .frontend import async_register_panel, async_remove_card_resource, async_remove_panel
 from .manager import TaskManager
+from .notifications import async_setup_notifications
 from .services import async_setup_services
 from .websocket_api import async_setup_websocket_api
 
@@ -34,6 +35,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> bo
     await manager.async_load()
     entry.runtime_data = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_setup_notifications(hass, entry)
     await async_register_panel(hass)
     return True
 

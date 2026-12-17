@@ -192,3 +192,10 @@ archive_task:
       default: true
       selector:
         boolean:
+
+send_test_notification:
+  fields:
+    person:
+      selector:
+        entity:
+          domain: person
