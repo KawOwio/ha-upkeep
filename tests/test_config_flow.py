@@ -33,9 +33,7 @@ async def test_blank_name_falls_back_to_default(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_NAME: "   "}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_NAME: "   "})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == DEFAULT_NAME
 

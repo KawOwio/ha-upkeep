@@ -4,3 +4,39 @@ from typing import Final
 
 DOMAIN: Final = "upkeep"
 DEFAULT_NAME: Final = "Upkeep"
+
+STORAGE_KEY: Final = "upkeep.tasks"
+STORAGE_VERSION: Final = 1
+STORAGE_MINOR_VERSION: Final = 1
+SAVE_DELAY: Final = 1
+
+DEFAULT_ICON: Final = "mdi:wrench"
+DEFAULT_WARN_DAYS: Final = 7
+MAX_HISTORY: Final = 100
+
+EVENT_TASK_DUE: Final = "upkeep_task_due"
+EVENT_TASK_OVERDUE: Final = "upkeep_task_overdue"
+EVENT_TASK_COMPLETED: Final = "upkeep_task_completed"
+
+# Fields shared by services and the websocket API.
+ATTR_TASK_ID: Final = "task_id"
+ATTR_NAME: Final = "name"
+ATTR_DESCRIPTION: Final = "description"
+ATTR_ICON: Final = "icon"
+ATTR_SCHEDULE_TYPE: Final = "schedule_type"
+ATTR_INTERVAL: Final = "interval"
+ATTR_INTERVAL_VALUE: Final = "value"
+ATTR_INTERVAL_UNIT: Final = "unit"
+ATTR_START_DATE: Final = "start_date"
+ATTR_DUE_DATE: Final = "due_date"
+ATTR_WARN_DAYS: Final = "warn_days"
+ATTR_CATCH_UP: Final = "catch_up"
+ATTR_AREA_ID: Final = "area_id"
+ATTR_DEVICE_ID: Final = "device_id"
+ATTR_ASSIGNEES: Final = "assignees"
+ATTR_LABELS: Final = "labels"
+ATTR_COMPLETED_AT: Final = "completed_at"
+ATTR_COMPLETED_BY: Final = "completed_by"
+ATTR_NOTE: Final = "note"
+ATTR_UNTIL: Final = "until"
+ATTR_DAYS: Final = "days"

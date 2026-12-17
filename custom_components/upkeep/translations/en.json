@@ -12,5 +12,217 @@
     "abort": {
       "single_instance_allowed": "Upkeep is already configured."
     }
+  },
+  "services": {
+    "complete": {
+      "name": "Complete task",
+      "description": "Marks a task as done and moves its next due date on.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "ID of the task."
+        },
+        "completed_at": {
+          "name": "Completed at",
+          "description": "When it was done. Defaults to now."
+        },
+        "completed_by": {
+          "name": "Completed by",
+          "description": "Person who did it."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Note to keep with this completion."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Snooze task",
+      "description": "Hides a task until a later date without changing its schedule.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "ID of the task."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Date the task shows again."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Snooze for this many days instead of a date."
+        }
+      }
+    },
+    "skip": {
+      "name": "Skip occurrence",
+      "description": "Skips the current occurrence of a fixed task without logging a completion.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "ID of the task."
+        }
+      }
+    },
+    "create_task": {
+      "name": "Create task",
+      "description": "Creates a maintenance task.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What needs doing."
+        },
+        "schedule_type": {
+          "name": "Schedule type",
+          "description": "Floating repeats from the last completion, fixed follows the calendar, one-off is done once."
+        },
+        "interval": {
+          "name": "Interval",
+          "description": "How often the task repeats, as value and unit (days, weeks, months or years)."
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "First due date; for fixed tasks also the anchor of the calendar schedule."
+        },
+        "due_date": {
+          "name": "Due date",
+          "description": "Due date of a one-off task."
+        },
+        "warn_days": {
+          "name": "Warn days",
+          "description": "How many days ahead the task counts as upcoming."
+        },
+        "catch_up": {
+          "name": "Catch up",
+          "description": "Fixed tasks only: step through every missed occurrence instead of jumping to the next future one."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Notes about the task."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Icon shown for the task."
+        },
+        "area_id": {
+          "name": "Room",
+          "description": "Area the task belongs to."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "Device the task is about."
+        },
+        "assignees": {
+          "name": "Assignees",
+          "description": "People responsible for the task."
+        },
+        "labels": {
+          "name": "Tags",
+          "description": "Labels to group the task by. New tag names are created as labels."
+        }
+      }
+    },
+    "update_task": {
+      "name": "Update task",
+      "description": "Changes a task's settings.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "ID of the task."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What needs doing."
+        },
+        "schedule_type": {
+          "name": "Schedule type",
+          "description": "Floating repeats from the last completion, fixed follows the calendar, one-off is done once."
+        },
+        "interval": {
+          "name": "Interval",
+          "description": "How often the task repeats, as value and unit (days, weeks, months or years)."
+        },
+        "start_date": {
+          "name": "Start date",
+          "description": "First due date; for fixed tasks also the anchor of the calendar schedule."
+        },
+        "due_date": {
+          "name": "Due date",
+          "description": "Due date of a one-off task."
+        },
+        "warn_days": {
+          "name": "Warn days",
+          "description": "How many days ahead the task counts as upcoming."
+        },
+        "catch_up": {
+          "name": "Catch up",
+          "description": "Fixed tasks only: step through every missed occurrence instead of jumping to the next future one."
+        },
+        "description": {
+          "name": "Description",
+          "description": "Notes about the task."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Icon shown for the task."
+        },
+        "area_id": {
+          "name": "Room",
+          "description": "Area the task belongs to."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "Device the task is about."
+        },
+        "assignees": {
+          "name": "Assignees",
+          "description": "People responsible for the task."
+        },
+        "labels": {
+          "name": "Tags",
+          "description": "Labels to group the task by. New tag names are created as labels."
+        }
+      }
+    },
+    "archive_task": {
+      "name": "Archive task",
+      "description": "Archives a task, or restores it, keeping its history.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "ID of the task."
+        },
+        "archived": {
+          "name": "Archived",
+          "description": "Archive (on) or restore (off)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "schedule_type": {
+      "options": {
+        "floating": "Floating",
+        "fixed": "Fixed",
+        "one_off": "One-off"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Upkeep is not set up."
+    },
+    "task_not_found": {
+      "message": "No Upkeep task with ID {task_id}."
+    },
+    "interval_required": {
+      "message": "Floating and fixed tasks need an interval."
+    },
+    "snooze_in_past": {
+      "message": "Snooze until a date after today."
+    },
+    "skip_not_fixed": {
+      "message": "Only fixed tasks can skip an occurrence."
+    }
   }
 }
