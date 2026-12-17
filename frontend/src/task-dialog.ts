@@ -23,8 +23,10 @@ import type {
 } from "./types.ts";
 import {
   addDaysIso,
+  addInterval,
   currentPerson,
   formatDue,
+  formatEvery,
   personName,
   scheduleSummary,
   todayIso,
@@ -32,11 +34,6 @@ import {
 
 type Mode = "view" | "edit";
 
-const SCHEDULES: { value: ScheduleType; label: string; help: string }[] = [
-  { value: "floating", label: "Floating", help: "Next due counts from when it was last done." },
-  { value: "fixed", label: "Fixed", help: "Follows the calendar, whenever it was done." },
-  { value: "one_off", label: "One-off", help: "Done once." },
-];
 const UNITS: IntervalUnit[] = ["days", "weeks", "months", "years"];
 
 interface Draft {
@@ -101,6 +98,9 @@ export class UpkeepTaskDialog extends LitElement {
     _error: { state: true },
     _busy: { state: true },
     _tagInput: { state: true },
+    _iconOpen: { state: true },
+    _notesOpen: { state: true },
+    _reminderOpen: { state: true },
   };
 
   hass!: HomeAssistant;
@@ -113,11 +113,17 @@ export class UpkeepTaskDialog extends LitElement {
   private _error = "";
   private _busy = false;
   private _tagInput = "";
+  private _iconOpen = false;
+  private _notesOpen = false;
+  private _reminderOpen = false;
+  /** Which recurring kind to restore when switching Once back to Repeats. */
+  private _lastRecurring: ScheduleType = "floating";
 
   connectedCallback() {
     super.connectedCallback();
     this._mode = this.task ? "view" : "edit";
     this._draft = draftFrom(this.task);
+    if (this.task && this.task.schedule_type !== "one_off") this._lastRecurring = this.task.schedule_type;
     if (this.task) this._loadHistory();
     window.addEventListener("keydown", this._onKey);
   }
@@ -256,14 +262,6 @@ export class UpkeepTaskDialog extends LitElement {
     return dateFormat(this.hass.locale);
   }
 
-  private _dateField(label: string, value: string, onChange: (v: string) => void) {
-    return html`<div class="field">
-      <span>${label}</span>
-      <upkeep-date-input .value=${value} .format=${this._fmt} label=${label}
-        @value-changed=${(e: CustomEvent) => onChange(e.detail.value)}></upkeep-date-input>
-    </div>`;
-  }
-
   private _renderView() {
     const task = this.task!;
     const fmt = this._fmt;
@@ -351,192 +349,233 @@ export class UpkeepTaskDialog extends LitElement {
     `;
   }
 
-  private _renderFloatingAnchor() {
+  /** One line describing what the draft will do, shown in the footer. */
+  private _summary(): string {
+    const d = this._draft;
+    const fmt = this._fmt;
+    const at = d.due_time ? ` at ${d.due_time}` : "";
+    if (d.schedule_type === "one_off") {
+      return d.due_date ? `Due ${formatShortDate(d.due_date, fmt)}${at}` : "Once, no due date";
+    }
+    const every = formatEvery(Number(d.interval_value) || 1, d.interval_unit);
+    if (d.schedule_type === "fixed") {
+      return d.start_date
+        ? `Every ${every} from ${formatShortDate(d.start_date, fmt)}${at}`
+        : `Every ${every}`;
+    }
+    const due =
+      d.floating_from === "done"
+        ? d.last_done && addInterval(d.last_done, { value: Number(d.interval_value) || 1, unit: d.interval_unit })
+        : d.start_date;
+    return due
+      ? `Due ${formatShortDate(due, fmt)}${at}, then every ${every} after it's done`
+      : `Every ${every} after it's done`;
+  }
+
+  private _inlineDate(label: string, value: string, onChange: (v: string) => void) {
+    return html`<upkeep-date-input class="inline-date" .value=${value} .format=${this._fmt} label=${label}
+      @value-changed=${(e: CustomEvent) => onChange(e.detail.value)}></upkeep-date-input>`;
+  }
+
+  private _setRepeats(repeats: boolean) {
+    const d = this._draft;
+    if (repeats === (d.schedule_type !== "one_off")) return;
+    if (!repeats) this._lastRecurring = d.schedule_type;
+    this._set("schedule_type", repeats ? this._lastRecurring : "one_off");
+  }
+
+  private _renderSchedule() {
     const d = this._draft;
     const editing = !!this.task;
-    const options: { value: Draft["floating_from"]; label: string }[] = [
-      { value: "due", label: editing ? "Next due on" : "First due on" },
-      { value: "done", label: "Last done on" },
-    ];
-    return html`<div class="anchor">
-      <div class="segmented small" role="radiogroup" aria-label="Count from">
-        ${options.map(
-          (o) => html`<label class=${d.floating_from === o.value ? "selected" : ""}>
-            <input type="radio" name="floating-from" .value=${o.value} .checked=${d.floating_from === o.value}
-              @change=${() => this._set("floating_from", o.value)} />${o.label}
+    const repeats = d.schedule_type !== "one_off";
+    const value = Number(d.interval_value) || 1;
+    return html`<div class="schedule">
+      <div class="segmented small" role="radiogroup" aria-label="Repeats">
+        ${[
+          { on: true, label: "Repeats" },
+          { on: false, label: "Once" },
+        ].map(
+          (o) => html`<label class=${repeats === o.on ? "selected" : ""}>
+            <input type="radio" name="repeats" .checked=${repeats === o.on}
+              @change=${() => this._setRepeats(o.on)} />${o.label}
           </label>`,
         )}
       </div>
-      ${d.floating_from === "done"
-        ? this._dateField("Last done on", d.last_done, (v) => this._set("last_done", v))
-        : this._dateField(editing ? "Next due on" : "First due on", d.start_date, (v) => this._set("start_date", v))}
-      <p class="help">
-        ${d.floating_from === "done"
-          ? "Next due is worked out from this date plus the interval."
-          : "Due on this date, then every interval after each time it's done."}
-      </p>
+      ${repeats
+        ? html`<div class="sentence">
+              <span>Every</span>
+              <input class="num" type="number" min="1" max="1000" aria-label="Every" .value=${String(d.interval_value)}
+                @input=${(e: InputEvent) => this._set("interval_value", Number((e.target as HTMLInputElement).value))} />
+              <select aria-label="Unit"
+                @change=${(e: Event) => this._set("interval_unit", (e.target as HTMLSelectElement).value as IntervalUnit)}>
+                ${UNITS.map((u) => html`<option value=${u} ?selected=${u === d.interval_unit}>${value === 1 ? u.slice(0, -1) : u}</option>`)}
+              </select>
+              <select aria-label="Counted from"
+                @change=${(e: Event) => this._set("schedule_type", (e.target as HTMLSelectElement).value as ScheduleType)}>
+                <option value="floating" ?selected=${d.schedule_type === "floating"}>after it's done</option>
+                <option value="fixed" ?selected=${d.schedule_type === "fixed"}>on a fixed schedule</option>
+              </select>
+            </div>
+            ${d.schedule_type === "floating"
+              ? d.floating_from === "done"
+                ? html`<div class="sentence">
+                    <span>Last done</span>
+                    ${this._inlineDate("Last done", d.last_done, (v) => this._set("last_done", v))}
+                    <button type="button" class="link" @click=${() => this._set("floating_from", "due")}>
+                      Set the ${editing ? "next" : "first"} due date instead
+                    </button>
+                  </div>`
+                : html`<div class="sentence">
+                    <span>${editing ? "Next due" : "First due"}</span>
+                    ${this._inlineDate("Due", d.start_date, (v) => this._set("start_date", v))}
+                    <button type="button" class="link" @click=${() => this._set("floating_from", "done")}>
+                      I know when it was last done
+                    </button>
+                  </div>`
+              : html`<div class="sentence">
+                    <span>Starting</span>
+                    ${this._inlineDate("Starting", d.start_date, (v) => this._set("start_date", v))}
+                  </div>
+                  <label class="check small" title="If several dates are missed, marking it done moves to the next missed date instead of skipping to the future.">
+                    <input type="checkbox" .checked=${d.catch_up}
+                      @change=${(e: Event) => this._set("catch_up", (e.target as HTMLInputElement).checked)} />
+                    Catch up on missed dates one at a time
+                  </label>`}`
+        : html`<div class="sentence">
+            <span>Due</span>
+            ${this._inlineDate("Due", d.due_date, (v) => this._set("due_date", v))}
+            <span class="muted">optional</span>
+          </div>`}
     </div>`;
   }
 
-  private _renderEdit() {
+  private _renderWho() {
     const d = this._draft;
-    const recurring = d.schedule_type !== "one_off";
     const areas = Object.values(this.hass.areas ?? {}).sort((a, b) => a.name.localeCompare(b.name));
     const persons = Object.keys(this.hass.states)
       .filter((id) => id.startsWith("person."))
       .sort((a, b) => (personName(this.hass, a) ?? a).localeCompare(personName(this.hass, b) ?? b));
     const unusedLabels = [...this.labels.values()].filter((l) => !d.tags.includes(l.label_id));
+    return html`<div class="who">
+      <span class="section-label">Who &amp; where</span>
+      <div class="chips">
+        <label class="chip pick ${d.area_id ? "set" : "add"}">
+          <ha-icon icon="mdi:sofa-outline"></ha-icon>
+          <select aria-label="Room" @change=${(e: Event) => this._set("area_id", (e.target as HTMLSelectElement).value)}>
+            <option value="" ?selected=${!d.area_id}>${d.area_id ? "No room" : "Room"}</option>
+            ${areas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === d.area_id}>${a.name}</option>`)}
+          </select>
+        </label>
+        ${persons.map((p) => {
+          const on = d.assignees.includes(p);
+          return html`<button type="button" class="chip pick ${on ? "set" : "add"}" aria-pressed=${on}
+            @click=${() => this._set("assignees", on ? d.assignees.filter((x) => x !== p) : [...d.assignees, p])}>
+            <ha-icon icon=${on ? "mdi:account" : "mdi:account-plus-outline"}></ha-icon>${personName(this.hass, p)}
+          </button>`;
+        })}
+        ${d.tags.map(
+          (t) => html`<span class="chip pick set">
+            <ha-icon icon="mdi:tag-outline"></ha-icon>${this._tagName(t)}${this.labels.has(t) ? nothing : html`<em>&nbsp;(new)</em>`}
+            <button type="button" class="chip-x" aria-label="Remove ${this._tagName(t)}"
+              @click=${() => this._set("tags", d.tags.filter((x) => x !== t))}>×</button>
+          </span>`,
+        )}
+        <span class="chip pick add tag-input">
+          <ha-icon icon="mdi:tag-plus-outline"></ha-icon>
+          <input list="upkeep-labels" placeholder="tag" aria-label="Add a tag" .value=${this._tagInput}
+            @input=${(e: InputEvent) => (this._tagInput = (e.target as HTMLInputElement).value)}
+            @change=${() => this._addTag()}
+            @keydown=${(e: KeyboardEvent) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                this._addTag();
+              }
+            }} />
+          <datalist id="upkeep-labels">
+            ${unusedLabels.map((l) => html`<option value=${l.name}></option>`)}
+          </datalist>
+        </span>
+      </div>
+    </div>`;
+  }
+
+  private _renderReminder() {
+    const d = this._draft;
+    const parts = [
+      `Reminder at ${d.due_time || "12:00"}`,
+      `coming up ${d.warn_days} day${Number(d.warn_days) === 1 ? "" : "s"} before`,
+    ];
+    if (d.notify_upcoming) parts.push("notifies early");
+    return html`<details class="reminder" ?open=${this._reminderOpen}
+      @toggle=${(e: Event) => (this._reminderOpen = (e.target as HTMLDetailsElement).open)}>
+      <summary>
+        <ha-icon icon="mdi:bell-outline"></ha-icon>
+        <span><b>${parts[0]}</b> · ${parts.slice(1).join(" · ")}</span>
+        <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
+      </summary>
+      <div class="reminder-body">
+        <div class="sentence">
+          <span>At</span>
+          <input type="time" aria-label="Time" .value=${d.due_time}
+            @input=${(e: InputEvent) => this._set("due_time", (e.target as HTMLInputElement).value)} />
+          <span>on the day</span>
+          ${d.due_time
+            ? html`<button type="button" class="link" @click=${() => this._set("due_time", "")}>Use midday</button>`
+            : html`<span class="muted">(empty = 12:00)</span>`}
+        </div>
+        <div class="sentence">
+          <span>Coming up</span>
+          <input class="num" type="number" min="0" max="365" aria-label="Days before it's due" .value=${String(d.warn_days)}
+            @input=${(e: InputEvent) => this._set("warn_days", Number((e.target as HTMLInputElement).value))} />
+          <span>days before</span>
+        </div>
+        <label class="check">
+          <input type="checkbox" .checked=${d.notify_upcoming}
+            @change=${(e: Event) => this._set("notify_upcoming", (e.target as HTMLInputElement).checked)} />
+          Also send a phone notification when it's coming up
+        </label>
+      </div>
+    </details>`;
+  }
+
+  private _renderEdit() {
+    const d = this._draft;
+    const showNotes = this._notesOpen || !!d.description;
     return html`
       <form @submit=${this._save}>
-        <header>
-          <h2>${this.task ? "Edit task" : "New task"}</h2>
+        <header class="edit-header">
+          <button type="button" class="icon-choice" aria-label="Choose icon" title="Choose icon"
+            aria-expanded=${this._iconOpen} @click=${() => (this._iconOpen = !this._iconOpen)}>
+            <ha-icon .icon=${d.icon || "mdi:wrench"}></ha-icon>
+            <span class="pencil"><ha-icon icon="mdi:pencil"></ha-icon></span>
+          </button>
+          <input class="name" required aria-label="Name" .value=${d.name}
+            placeholder=${this.task ? "Task name" : "What needs doing?"}
+            @input=${(e: InputEvent) => this._set("name", (e.target as HTMLInputElement).value)} />
           <button type="button" class="icon-btn" aria-label="Close" @click=${this._close}>
             <ha-icon icon="mdi:close"></ha-icon>
           </button>
         </header>
         <div class="content form">
-          <label class="field">
-            <span>Name</span>
-            <input required .value=${d.name} placeholder="Descale kettle"
-              @input=${(e: InputEvent) => this._set("name", (e.target as HTMLInputElement).value)} />
-          </label>
-
-          <div class="group">
-            <span class="group-label">Repeats</span>
-            <div class="segmented" role="radiogroup" aria-label="Repeats">
-            ${SCHEDULES.map(
-              (s) => html`<label class=${d.schedule_type === s.value ? "selected" : ""}>
-                <input type="radio" name="schedule" .value=${s.value} .checked=${d.schedule_type === s.value}
-                  @change=${() => this._set("schedule_type", s.value)} />${s.label}
-              </label>`,
-            )}
-            </div>
-            <p class="help">${SCHEDULES.find((s) => s.value === d.schedule_type)?.help}</p>
-          </div>
-
-          ${recurring
-            ? html`<div class="inline">
-                  <label class="field">
-                    <span>Every</span>
-                    <input type="number" min="1" max="1000" .value=${String(d.interval_value)}
-                      @input=${(e: InputEvent) => this._set("interval_value", Number((e.target as HTMLInputElement).value))} />
-                  </label>
-                  <label class="field">
-                    <span>Unit</span>
-                    <select @change=${(e: Event) => this._set("interval_unit", (e.target as HTMLSelectElement).value as IntervalUnit)}>
-                      ${UNITS.map((u) => html`<option value=${u} ?selected=${u === d.interval_unit}>${u}</option>`)}
-                    </select>
-                  </label>
-                  ${d.schedule_type === "fixed"
-                    ? this._dateField("Starting on", d.start_date, (v) => this._set("start_date", v))
-                    : nothing}
-                </div>
-                ${d.schedule_type === "floating" ? this._renderFloatingAnchor() : nothing}
-                ${d.schedule_type === "fixed"
-                  ? html`<label class="check">
-                      <input type="checkbox" .checked=${d.catch_up}
-                        @change=${(e: Event) => this._set("catch_up", (e.target as HTMLInputElement).checked)} />
-                      Catch up on missed dates one at a time
-                    </label>`
-                  : nothing}`
-            : this._dateField("Due by (optional)", d.due_date, (v) => this._set("due_date", v))}
-
-          <label class="field">
-            <span>Time (optional)</span>
-            <div class="days">
-              <input type="time" .value=${d.due_time}
-                @input=${(e: InputEvent) => this._set("due_time", (e.target as HTMLInputElement).value)} />
-              ${d.due_time
-                ? html`<button type="button" class="btn" @click=${() => this._set("due_time", "")}>Clear</button>`
-                : nothing}
-            </div>
-            <p class="help">Notifications and automations run at this time on the day. Empty means midday.</p>
-          </label>
-
-          <div class="group">
-            <span class="group-label">Coming up</span>
-            <div class="days">
-              <input type="number" min="0" max="365" aria-label="Days before it's due" .value=${String(d.warn_days)}
-                @input=${(e: InputEvent) => this._set("warn_days", Number((e.target as HTMLInputElement).value))} />
-              <span>days before it's due</span>
-            </div>
-            <label class="check">
-              <input type="checkbox" .checked=${d.notify_upcoming}
-                @change=${(e: Event) => this._set("notify_upcoming", (e.target as HTMLInputElement).checked)} />
-              Send a phone notification when it's coming up
-            </label>
-          </div>
-
-          <label class="field">
-            <span>Room</span>
-            <select @change=${(e: Event) => this._set("area_id", (e.target as HTMLSelectElement).value)}>
-              <option value="" ?selected=${!d.area_id}>No room</option>
-              ${areas.map((a) => html`<option value=${a.area_id} ?selected=${a.area_id === d.area_id}>${a.name}</option>`)}
-            </select>
-          </label>
-
-          ${persons.length
-            ? html`<fieldset class="people">
-                <legend>Who</legend>
-                ${persons.map(
-                  (p) => html`<label class="check">
-                    <input type="checkbox" .checked=${d.assignees.includes(p)}
-                      @change=${(e: Event) =>
-                        this._set(
-                          "assignees",
-                          (e.target as HTMLInputElement).checked
-                            ? [...d.assignees, p]
-                            : d.assignees.filter((x) => x !== p),
-                        )} />
-                    ${personName(this.hass, p)}
-                  </label>`,
-                )}
-              </fieldset>`
+          ${this._iconOpen
+            ? html`<upkeep-icon-picker .value=${d.icon}
+                @value-changed=${(e: CustomEvent) => this._set("icon", e.detail.value)}></upkeep-icon-picker>`
             : nothing}
-
-          <div class="field">
-            <span>Tags</span>
-            <div class="tags">
-              ${d.tags.map(
-                (t) => html`<span class="chip">${this._tagName(t)}${this.labels.has(t) ? nothing : html`<em> (new)</em>`}
-                  <button type="button" class="chip-x" aria-label="Remove ${this._tagName(t)}"
-                    @click=${() => this._set("tags", d.tags.filter((x) => x !== t))}>×</button></span>`,
-              )}
-              <input list="upkeep-labels" placeholder="Add a tag, e.g. Dog" .value=${this._tagInput}
-                @input=${(e: InputEvent) => (this._tagInput = (e.target as HTMLInputElement).value)}
-                @change=${() => this._addTag()}
-                @keydown=${(e: KeyboardEvent) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    this._addTag();
-                  }
-                }} />
-              <datalist id="upkeep-labels">
-                ${unusedLabels.map((l) => html`<option value=${l.name}></option>`)}
-              </datalist>
-            </div>
-            <p class="help">Pick an existing label or type a new tag; new tags are created as Home Assistant labels.</p>
-          </div>
-
-          <details>
-            <summary>More options</summary>
-            <div class="field">
-              <span>Icon</span>
-              <upkeep-icon-picker .value=${d.icon}
-                @value-changed=${(e: CustomEvent) => this._set("icon", e.detail.value)}></upkeep-icon-picker>
-            </div>
-            <label class="field">
-              <span>Notes</span>
-              <textarea rows="3" .value=${d.description}
-                @input=${(e: InputEvent) => this._set("description", (e.target as HTMLTextAreaElement).value)}></textarea>
-            </label>
-          </details>
+          ${this._renderSchedule()}
+          ${this._renderWho()}
+          ${this._renderReminder()}
+          ${showNotes
+            ? html`<textarea rows="3" aria-label="Notes" placeholder="Notes" .value=${d.description}
+                @input=${(e: InputEvent) => this._set("description", (e.target as HTMLTextAreaElement).value)}></textarea>`
+            : html`<button type="button" class="link add-notes" @click=${() => (this._notesOpen = true)}>+ Add notes</button>`}
           ${this._error ? html`<p class="error">${this._error}</p>` : nothing}
         </div>
-        <footer>
-          <span class="grow"></span>
-          <button type="button" class="btn" @click=${() => (this.task ? (this._mode = "view") : this._close())}>Cancel</button>
-          <button type="submit" class="btn primary" ?disabled=${this._busy}>${this.task ? "Save" : "Add task"}</button>
+        <footer class="edit-footer">
+          <span class="summary">${this._summary()}</span>
+          <span class="buttons">
+            <button type="button" class="btn" @click=${() => (this.task ? (this._mode = "view") : this._close())}>Cancel</button>
+            <button type="submit" class="btn primary" ?disabled=${this._busy}>${this.task ? "Save" : "Add task"}</button>
+          </span>
         </footer>
       </form>
     `;
@@ -657,18 +696,7 @@ export class UpkeepTaskDialog extends LitElement {
       .form {
         display: flex;
         flex-direction: column;
-        gap: 14px;
-      }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        flex: 1;
-      }
-      .field > span,
-      legend {
-        font-size: 12px;
-        color: var(--secondary-text-color);
+        gap: 18px;
       }
       input:not([type="checkbox"]):not([type="radio"]),
       select,
@@ -678,8 +706,8 @@ export class UpkeepTaskDialog extends LitElement {
         background: var(--input-fill-color, var(--secondary-background-color, #f5f5f5));
         border: none;
         border-bottom: 1px solid var(--input-idle-line-color, var(--divider-color, #949494));
-        border-radius: 4px 4px 0 0;
-        padding: 10px 12px;
+        border-radius: 8px 8px 0 0;
+        padding: 8px 12px;
         min-height: 24px;
       }
       input:focus,
@@ -688,66 +716,190 @@ export class UpkeepTaskDialog extends LitElement {
         outline: none;
         border-bottom: 2px solid var(--primary-color);
       }
-      .days {
+      .edit-header {
+        padding: 20px 16px 4px 24px;
+        gap: 14px;
+      }
+      .icon-choice {
+        position: relative;
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: none;
+        cursor: pointer;
+        color: var(--primary-color);
+        background: color-mix(in srgb, var(--primary-color) 14%, transparent);
         display: flex;
         align-items: center;
-        gap: 12px;
+        justify-content: center;
       }
-      .days input[type="number"] {
-        width: 80px;
-      }
-      .days input[type="time"] {
-        width: 140px;
-      }
-      .inline {
+      .icon-choice .pencil {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--card-background-color, #fff);
+        color: var(--secondary-text-color);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
         display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        --mdc-icon-size: 12px;
       }
-      .inline .field:first-child {
-        flex: 0 0 80px;
+      .edit-header input.name {
+        flex: 1;
+        min-width: 0;
+        font-size: 22px;
+        background: none;
+        border-radius: 0;
+        padding: 8px 0;
+        border-bottom: 2px solid var(--primary-color);
       }
-      .anchor {
+      .schedule {
         display: flex;
         flex-direction: column;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .sentence {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: 8px;
       }
-      .anchor .help {
-        margin: 0;
+      .sentence input.num {
+        width: 64px;
+        box-sizing: border-box;
       }
-      .segmented.small label {
-        padding: 6px;
-        font-size: 13px;
+      .sentence input[type="time"] {
+        width: 120px;
       }
-      fieldset {
+      .inline-date {
+        width: 190px;
+      }
+      .link {
         border: none;
-        margin: 0;
-        padding: 0;
+        background: none;
+        padding: 4px 0;
+        cursor: pointer;
+        font: inherit;
+        font-size: 14px;
+        color: var(--primary-color);
+      }
+      .add-notes {
+        align-self: flex-start;
+      }
+      .section-label {
+        display: block;
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--secondary-text-color);
+        margin-bottom: 8px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chip.pick {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 16px;
+        padding: 4px 12px;
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        color: var(--primary-text-color);
+        border: 1px solid var(--divider-color, #ddd);
+        background: none;
+        --mdc-icon-size: 18px;
+      }
+      .chip.pick.set {
+        background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+        border-color: color-mix(in srgb, var(--primary-color) 35%, transparent);
+      }
+      .chip.pick.add {
+        border-style: dashed;
+        color: var(--secondary-text-color);
+      }
+      .chip.pick select,
+      .chip.pick input {
+        background: none;
+        border: none;
+        padding: 2px 0;
+        min-height: 0;
+        font-size: 14px;
+        color: inherit;
+        cursor: pointer;
+      }
+      .tag-input input {
+        width: 60px;
+        cursor: text;
+      }
+      .tag-input:focus-within input {
+        width: 140px;
+      }
+      .chip-x {
+        border: none;
+        background: none;
+        color: inherit;
+        padding: 0 0 0 4px;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      .reminder {
+        border-radius: 12px;
+        background: var(--secondary-background-color, #f5f5f5);
+      }
+      .reminder summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        cursor: pointer;
+        font-size: 14px;
+        color: var(--secondary-text-color);
+      }
+      .reminder summary::-webkit-details-marker {
+        display: none;
+      }
+      .reminder summary b {
+        font-weight: 500;
+        color: var(--primary-text-color);
+      }
+      .reminder summary span {
+        flex: 1;
+      }
+      .reminder[open] .chevron {
+        transform: rotate(180deg);
+      }
+      .reminder-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 0 14px 14px;
+      }
+      .reminder-body input:not([type="checkbox"]) {
+        background: var(--card-background-color, #fff);
       }
       .segmented {
-        display: flex;
+        display: inline-flex;
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 20px;
         overflow: hidden;
         position: relative;
         flex-shrink: 0;
       }
-      .group {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .group-label {
-        font-size: 12px;
-        color: var(--secondary-text-color);
-      }
-      .group .help {
-        margin: 0;
-      }
       .segmented label {
-        flex: 1;
         text-align: center;
-        padding: 8px;
+        padding: 6px 18px;
+        font-size: 14px;
         cursor: pointer;
       }
       .segmented label + label {
@@ -762,52 +914,35 @@ export class UpkeepTaskDialog extends LitElement {
         opacity: 0;
         pointer-events: none;
       }
-      .help {
-        margin: -8px 0 0;
-        font-size: 12px;
-        color: var(--secondary-text-color);
-      }
-      .field .help {
-        margin: 2px 0 0;
-      }
       .check {
         display: flex;
         align-items: center;
         gap: 8px;
         min-height: 32px;
-      }
-      .people {
-        display: flex;
-        flex-wrap: wrap;
-        column-gap: 16px;
-      }
-      .people legend {
-        margin-bottom: 4px;
-      }
-      .tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-      .tags input {
-        flex: 1;
-        min-width: 140px;
-      }
-      .chip-x {
-        border: none;
-        background: none;
-        color: inherit;
-        padding: 0 0 0 2px;
         font-size: 14px;
       }
-      details summary {
-        cursor: pointer;
-        color: var(--primary-color);
-        margin-bottom: 12px;
+      .check.small {
+        font-size: 13px;
+        color: var(--secondary-text-color);
+        min-height: 24px;
       }
-      details .field {
-        margin-bottom: 12px;
+      textarea {
+        resize: vertical;
+      }
+      .edit-footer {
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .summary {
+        flex: 1 1 200px;
+        font-size: 13px;
+        color: var(--secondary-text-color);
+        line-height: 1.35;
+      }
+      .buttons {
+        display: flex;
+        gap: 8px;
+        margin-left: auto;
       }
     `,
   ];

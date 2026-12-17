@@ -1,7 +1,7 @@
 /** Pure helpers shared by the panel and the card. No DOM, no Lit. */
 
 import { type DateFormat, dateFormat, formatShortDate } from "./dates.ts";
-import type { HomeAssistant, Interval, Label, Task, TaskStatus } from "./types.ts";
+import type { HomeAssistant, Interval, IntervalUnit, Label, Task, TaskStatus } from "./types.ts";
 
 export type GroupBy = "status" | "area" | "person" | "label" | "none";
 
@@ -204,4 +204,81 @@ export function projectDueDates(task: Task, start: string, end: string, limit = 
     current = addInterval(current, interval);
   }
   return dates;
+}
+
+/** "week" / "3 weeks". */
+export function formatEvery(value: number, unit: IntervalUnit): string {
+  const single = unit.slice(0, -1);
+  return value === 1 ? single : `${value} ${unit}`;
+}
+
+export interface Overview {
+  /** Overdue, then due today. */
+  attention: Task[];
+  /** Due in the next 7 days (not today), soonest first. */
+  soon: Task[];
+  /** Everything else that is active: later, snoozed or without a due date. */
+  later: Task[];
+  counts: { overdue: number; due: number; soon: number; later: number };
+}
+
+/** Split active tasks into the overview's sections. */
+export function overview(tasks: Task[], today: string = todayIso(), days = 7): Overview {
+  const horizon = addDaysIso(today, days);
+  const active = tasks.filter((t) => !t.archived && t.status !== "done").sort(compareByDue);
+  const attention = active.filter((t) => t.status === "overdue" || t.status === "due");
+  const soon = active.filter(
+    (t) =>
+      t.status !== "overdue" &&
+      t.status !== "due" &&
+      t.status !== "snoozed" &&
+      t.next_due !== null &&
+      t.next_due > today &&
+      t.next_due <= horizon,
+  );
+  const taken = new Set([...attention, ...soon]);
+  const later = active.filter((t) => !taken.has(t));
+  return {
+    attention,
+    soon,
+    later,
+    counts: {
+      overdue: attention.filter((t) => t.status === "overdue").length,
+      due: attention.filter((t) => t.status === "due").length,
+      soon: soon.length,
+      later: later.length,
+    },
+  };
+}
+
+function compareByDue(a: Task, b: Task): number {
+  const ad = a.snoozed_until ?? a.next_due ?? "9999";
+  const bd = b.snoozed_until ?? b.next_due ?? "9999";
+  return ad < bd ? -1 : ad > bd ? 1 : a.name.localeCompare(b.name);
+}
+
+/** Consecutive runs of tasks sharing a due date. */
+export function byDueDate(tasks: Task[]): { date: string; tasks: Task[] }[] {
+  const days: { date: string; tasks: Task[] }[] = [];
+  for (const task of tasks) {
+    const date = task.next_due ?? "";
+    const last = days[days.length - 1];
+    if (last && last.date === date) last.tasks.push(task);
+    else days.push({ date, tasks: [task] });
+  }
+  return days;
+}
+
+/** "Tomorrow", "Sat 19 Dec" style day heading. */
+export function dayHeading(iso: string, fmt: DateFormat, today: string = todayIso()): string {
+  if (iso === today) return "Today";
+  if (iso === addDaysIso(today, 1)) return "Tomorrow";
+  const [y, m, d] = iso.split("-").map(Number);
+  let weekday: string;
+  try {
+    weekday = new Intl.DateTimeFormat(fmt.language, { weekday: "short" }).format(new Date(y, m - 1, d));
+  } catch {
+    weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(new Date(y, m - 1, d));
+  }
+  return `${weekday} ${formatShortDate(iso, fmt)}`;
 }
