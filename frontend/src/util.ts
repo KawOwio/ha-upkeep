@@ -1,7 +1,7 @@
 /** Pure helpers shared by the panel and the card. No DOM, no Lit. */
 
 import { type DateFormat, dateFormat, formatShortDate } from "./dates.ts";
-import type { HomeAssistant, Interval, Label, Task, TaskStatus } from "./types.ts";
+import type { HomeAssistant, Interval, IntervalUnit, Label, Task, TaskStatus } from "./types.ts";
 
 export type GroupBy = "status" | "area" | "person" | "label" | "none";
 
@@ -204,4 +204,10 @@ export function projectDueDates(task: Task, start: string, end: string, limit = 
     current = addInterval(current, interval);
   }
   return dates;
+}
+
+/** "week" / "3 weeks". */
+export function formatEvery(value: number, unit: IntervalUnit): string {
+  const single = unit.slice(0, -1);
+  return value === 1 ? single : `${value} ${unit}`;
 }

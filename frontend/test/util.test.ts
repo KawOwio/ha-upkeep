@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Task } from "../src/types.ts";
-import { addInterval, formatDue, formatInterval, groupTasks, projectDueDates } from "../src/util.ts";
+import {
+  addInterval,
+  formatDue,
+  formatEvery,
+  formatInterval,
+  groupTasks,
+  projectDueDates,
+} from "../src/util.ts";
 
 function task(overrides: Partial<Task>): Task {
   return {
@@ -102,4 +109,9 @@ test("formatDue and formatInterval", () => {
 test("projectDueDates always includes next_due even off the anchor grid", () => {
   const fixed = task({ schedule_type: "fixed", interval: { value: 3, unit: "months" }, start_date: "2026-01-10", next_due: "2026-02-01" });
   assert.deepEqual(projectDueDates(fixed, "2026-01-01", "2026-08-01"), ["2026-02-01", "2026-04-10", "2026-07-10"]);
+});
+
+test("formatEvery uses the singular for 1", () => {
+  assert.equal(formatEvery(1, "weeks"), "week");
+  assert.equal(formatEvery(3, "months"), "3 months");
 });
