@@ -3,8 +3,20 @@
 A custom Home Assistant integration for tracking recurring home maintenance,
 consumable replacements and service intervals.
 
-> Early scaffold: the integration installs and sets up from the UI, but does
-> not create any entities yet.
+> Work in progress. The task engine, service actions and websocket API are in
+> place; entities, the sidebar panel and the dashboard card follow.
+
+## Task types
+
+| Type | Next due after it's done |
+| --- | --- |
+| Floating | Counts from when it was last done (descale the kettle 6 weeks after you last did) |
+| Fixed | Follows the calendar regardless of when it was done (boiler service every 1 March). Done late, it moves to the next date after today |
+| One-off | Done once; optional due date |
+
+Tasks can be grouped by room (Home Assistant areas), by person (person
+entities) and by tags. Tags are Home Assistant labels; a new tag name such as
+"Dog" is created as a label automatically.
 
 ## Installation
 
@@ -23,6 +35,33 @@ folder and restart.
 
 Go to **Settings → Devices & services → Add integration** and search for **Upkeep**.
 
+## Service actions
+
+| Action | What it does |
+| --- | --- |
+| `upkeep.create_task` | Create a task (returns the task) |
+| `upkeep.update_task` | Change a task's settings |
+| `upkeep.complete` | Mark done; optional `completed_at`, `completed_by`, `note` |
+| `upkeep.snooze` | Hide until a date (`until`) or for `days` |
+| `upkeep.skip` | Skip the current occurrence of a fixed task |
+| `upkeep.archive_task` | Archive or restore a task, keeping its history |
+
+Example:
+
+```yaml
+action: upkeep.create_task
+data:
+  name: Give the dogs their worming tablet
+  schedule_type: fixed
+  interval: { value: 3, unit: months }
+  start_date: "2027-01-05"
+  labels: [Dog]
+  assignees: [person.alex]
+```
+
+Events for automations: `upkeep_task_due`, `upkeep_task_overdue`,
+`upkeep_task_completed`.
+
 ## Development
 
 ```bash
@@ -32,5 +71,5 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-CI runs the tests, Home Assistant's `hassfest` validation and HACS validation
+CI runs the tests, ruff, Home Assistant's `hassfest` validation and HACS validation
 on every pull request.

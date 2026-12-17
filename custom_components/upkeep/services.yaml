@@ -1,0 +1,168 @@
+complete:
+  fields:
+    task_id:
+      required: true
+      example: 01JGH7Q4M2R5T8V0X3Z6B9D1F4
+      selector:
+        text:
+    completed_at:
+      selector:
+        datetime:
+    completed_by:
+      selector:
+        entity:
+          domain: person
+    note:
+      selector:
+        text:
+          multiline: true
+
+snooze:
+  fields:
+    task_id:
+      required: true
+      selector:
+        text:
+    until:
+      selector:
+        date:
+    days:
+      selector:
+        number:
+          min: 1
+          max: 3650
+          unit_of_measurement: days
+
+skip:
+  fields:
+    task_id:
+      required: true
+      selector:
+        text:
+
+create_task:
+  fields:
+    name:
+      required: true
+      example: Descale kettle
+      selector:
+        text:
+    schedule_type:
+      required: true
+      selector:
+        select:
+          translation_key: schedule_type
+          options:
+            - floating
+            - fixed
+            - one_off
+    interval:
+      example: '{"value": 6, "unit": "weeks"}'
+      selector:
+        object:
+    start_date:
+      selector:
+        date:
+    due_date:
+      selector:
+        date:
+    warn_days:
+      selector:
+        number:
+          min: 0
+          max: 365
+          unit_of_measurement: days
+    catch_up:
+      selector:
+        boolean:
+    description:
+      selector:
+        text:
+          multiline: true
+    icon:
+      selector:
+        icon:
+    area_id:
+      selector:
+        area:
+    device_id:
+      selector:
+        device:
+    assignees:
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    labels:
+      selector:
+        label:
+          multiple: true
+
+update_task:
+  fields:
+    task_id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    schedule_type:
+      selector:
+        select:
+          translation_key: schedule_type
+          options:
+            - floating
+            - fixed
+            - one_off
+    interval:
+      selector:
+        object:
+    start_date:
+      selector:
+        date:
+    due_date:
+      selector:
+        date:
+    warn_days:
+      selector:
+        number:
+          min: 0
+          max: 365
+          unit_of_measurement: days
+    catch_up:
+      selector:
+        boolean:
+    description:
+      selector:
+        text:
+          multiline: true
+    icon:
+      selector:
+        icon:
+    area_id:
+      selector:
+        area:
+    device_id:
+      selector:
+        device:
+    assignees:
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    labels:
+      selector:
+        label:
+          multiple: true
+
+archive_task:
+  fields:
+    task_id:
+      required: true
+      selector:
+        text:
+    archived:
+      default: true
+      selector:
+        boolean:
