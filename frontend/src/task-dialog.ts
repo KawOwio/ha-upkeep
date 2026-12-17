@@ -101,6 +101,7 @@ export class UpkeepTaskDialog extends LitElement {
     _iconOpen: { state: true },
     _notesOpen: { state: true },
     _reminderOpen: { state: true },
+    _menuOpen: { state: true },
   };
 
   hass!: HomeAssistant;
@@ -116,6 +117,7 @@ export class UpkeepTaskDialog extends LitElement {
   private _iconOpen = false;
   private _notesOpen = false;
   private _reminderOpen = false;
+  private _menuOpen = false;
   /** Which recurring kind to restore when switching Once back to Repeats. */
   private _lastRecurring: ScheduleType = "floating";
 
@@ -252,11 +254,49 @@ export class UpkeepTaskDialog extends LitElement {
   render() {
     return html`
       <div class="scrim" @click=${this._close}></div>
-      <div class="dialog" role="dialog" aria-modal="true" aria-label=${this.task?.name ?? "New task"}>
+      <div class="dialog" @click=${() => (this._menuOpen = false)} role="dialog" aria-modal="true" aria-label=${this.task?.name ?? "New task"}>
+        <div class="grab" aria-hidden="true"
+          @touchstart=${this._dragStart} @touchmove=${this._dragMove} @touchend=${this._dragEnd}
+          @touchcancel=${this._dragEnd}><span></span></div>
         ${this._mode === "edit" ? this._renderEdit() : this._renderView()}
       </div>
     `;
   }
+
+  // Swipe the bottom sheet down by its handle to close it (phones only).
+  private _dragY: number | null = null;
+  private _dragDy = 0;
+
+  private _sheet(): HTMLElement | null {
+    return this.renderRoot.querySelector(".dialog");
+  }
+
+  private _dragStart = (e: TouchEvent) => {
+    this._dragY = e.touches[0].clientY;
+    this._dragDy = 0;
+    const el = this._sheet();
+    if (el) el.style.transition = "none";
+  };
+
+  private _dragMove = (e: TouchEvent) => {
+    if (this._dragY === null) return;
+    this._dragDy = Math.max(0, e.touches[0].clientY - this._dragY);
+    const el = this._sheet();
+    if (el) el.style.transform = `translateY(${this._dragDy}px)`;
+    e.preventDefault();
+  };
+
+  private _dragEnd = () => {
+    if (this._dragY === null) return;
+    const el = this._sheet();
+    const close = this._dragDy > 80;
+    this._dragY = null;
+    if (el) {
+      el.style.transition = "";
+      el.style.transform = "";
+    }
+    if (close) this._close();
+  };
 
   private get _fmt(): DateFormat {
     return dateFormat(this.hass.locale);
@@ -268,50 +308,96 @@ export class UpkeepTaskDialog extends LitElement {
     const area = task.area_id ? this.hass.areas?.[task.area_id]?.name : undefined;
     const me = currentPerson(this.hass);
     const live = !task.archived && task.status !== "done";
+    const nearDate =
+      task.next_due && task.days_until_due !== null && Math.abs(task.days_until_due) < 14
+        ? formatShortDate(task.next_due, fmt)
+        : "";
+    const fact = (icon: string, label: string, value: unknown) =>
+      html`<div class="fact"><ha-icon icon=${icon}></ha-icon><span class="muted">${label}</span><span>${value}</span></div>`;
+    const menu: { icon: string; label: string; danger?: boolean; run: () => void }[] = [
+      ...(this.canEdit
+        ? [
+            {
+              icon: "mdi:pencil-outline",
+              label: "Edit",
+              run: () => {
+                this._draft = draftFrom(this.task);
+                this._mode = "edit";
+              },
+            },
+          ]
+        : []),
+      ...(live && task.snoozed_until
+        ? [{ icon: "mdi:alarm-off", label: "Unsnooze", run: () => this._run(() => snoozeTask(this.hass, task.id, null)) }]
+        : []),
+      ...(live && task.schedule_type === "fixed"
+        ? [{ icon: "mdi:skip-next", label: "Skip this one", run: () => this._run(() => skipTask(this.hass, task.id), true) }]
+        : []),
+      ...(this.canEdit
+        ? [
+            {
+              icon: task.archived ? "mdi:archive-arrow-up-outline" : "mdi:archive-outline",
+              label: task.archived ? "Restore" : "Archive",
+              run: () =>
+                this._run(async () => {
+                  this.task = await archiveTask(this.hass, task.id, !task.archived);
+                }),
+            },
+            {
+              icon: "mdi:delete-outline",
+              label: "Delete",
+              danger: true,
+              run: () => {
+                if (confirm(`Delete "${task.name}" and its history?`)) {
+                  this._run(() => deleteTask(this.hass, task.id), true);
+                }
+              },
+            },
+          ]
+        : []),
+    ];
     return html`
-      <header>
-        <ha-icon .icon=${task.icon ?? "mdi:wrench"}></ha-icon>
-        <h2>${task.name}</h2>
+      <header class="view-header">
+        <div class="bubble s-${task.status}"><ha-icon .icon=${task.icon ?? "mdi:wrench"}></ha-icon></div>
+        <div class="title">
+          <h2>${task.name}</h2>
+          <div class="due-text s-${task.status}">
+            ${formatDue(task, fmt)}${nearDate ? html` <span class="muted">· ${nearDate}</span>` : nothing}
+          </div>
+        </div>
+        ${menu.length
+          ? html`<div class="menu-wrap">
+              <button class="icon-btn" aria-label="More" title="More" aria-haspopup="menu"
+                aria-expanded=${this._menuOpen} @click=${(e: Event) => { e.stopPropagation(); this._menuOpen = !this._menuOpen; }}>
+                <ha-icon icon="mdi:dots-vertical"></ha-icon>
+              </button>
+              ${this._menuOpen
+                ? html`<div class="menu" role="menu">
+                    ${menu.map(
+                      (m) => html`<button role="menuitem" class=${m.danger ? "danger" : ""} ?disabled=${this._busy}
+                        @click=${() => { this._menuOpen = false; m.run(); }}>
+                        <ha-icon icon=${m.icon}></ha-icon>${m.label}
+                      </button>`,
+                    )}
+                  </div>`
+                : nothing}
+            </div>`
+          : nothing}
         <button class="icon-btn" aria-label="Close" @click=${this._close}>
           <ha-icon icon="mdi:close"></ha-icon>
         </button>
       </header>
       <div class="content">
         <div class="facts">
-          <div><span class="muted">Due</span><span class="due-text s-${task.status}">${formatDue(task, fmt)}${task.next_due && task.days_until_due !== null && Math.abs(task.days_until_due) < 14 ? html` <span class="muted">(${formatShortDate(task.next_due, fmt)})</span>` : nothing}</span></div>
-          <div><span class="muted">Schedule</span><span>${scheduleSummary(task)}${task.due_time ? `, at ${task.due_time}` : ""}</span></div>
-          ${task.last_completed ? html`<div><span class="muted">Last done</span><span>${formatShortDate(task.last_completed, fmt)}</span></div>` : nothing}
-          ${area ? html`<div><span class="muted">Room</span><span>${area}</span></div>` : nothing}
-          ${task.assignees.length ? html`<div><span class="muted">Who</span><span>${task.assignees.map((p) => personName(this.hass, p) ?? p).join(", ")}</span></div>` : nothing}
-          ${task.labels.length ? html`<div><span class="muted">Tags</span><span>${task.labels.map((l) => this._tagName(l)).join(", ")}</span></div>` : nothing}
-          ${task.archived ? html`<div><span class="muted">Archived</span><span>Yes</span></div>` : nothing}
+          ${fact("mdi:repeat", "Schedule", `${scheduleSummary(task)}${task.due_time ? `, at ${task.due_time}` : ""}`)}
+          ${task.last_completed ? fact("mdi:check-circle-outline", "Last done", formatShortDate(task.last_completed, fmt)) : nothing}
+          ${task.snoozed_until ? fact("mdi:alarm-snooze", "Snoozed until", formatShortDate(task.snoozed_until, fmt)) : nothing}
+          ${area ? fact("mdi:sofa-outline", "Room", area) : nothing}
+          ${task.assignees.length ? fact("mdi:account-outline", "Who", task.assignees.map((p) => personName(this.hass, p) ?? p).join(", ")) : nothing}
+          ${task.labels.length ? fact("mdi:tag-outline", "Tags", task.labels.map((l) => this._tagName(l)).join(", ")) : nothing}
+          ${task.archived ? fact("mdi:archive-outline", "Archived", "Yes") : nothing}
         </div>
         ${task.description ? html`<p class="description">${task.description}</p>` : nothing}
-
-        ${live
-          ? html`<div class="actions">
-              <button class="btn primary" ?disabled=${this._busy}
-                @click=${() => this._run(() => completeTask(this.hass, task.id, me ? { completed_by: me } : {}), true)}>
-                Mark done
-              </button>
-              <button class="btn" ?disabled=${this._busy}
-                @click=${() => this._run(() => snoozeTask(this.hass, task.id, addDaysIso(todayIso(), 1)), true)}>
-                Snooze 1 day
-              </button>
-              <button class="btn" ?disabled=${this._busy}
-                @click=${() => this._run(() => snoozeTask(this.hass, task.id, addDaysIso(todayIso(), 7)), true)}>
-                Snooze 1 week
-              </button>
-              ${task.snoozed_until
-                ? html`<button class="btn" ?disabled=${this._busy}
-                    @click=${() => this._run(() => snoozeTask(this.hass, task.id, null))}>Unsnooze</button>`
-                : nothing}
-              ${task.schedule_type === "fixed"
-                ? html`<button class="btn" ?disabled=${this._busy}
-                    @click=${() => this._run(() => skipTask(this.hass, task.id), true)}>Skip this one</button>`
-                : nothing}
-            </div>`
-          : nothing}
 
         <h3>History</h3>
         ${this._history === undefined
@@ -330,20 +416,20 @@ export class UpkeepTaskDialog extends LitElement {
               </ul>`}
         ${this._error ? html`<p class="error">${this._error}</p>` : nothing}
       </div>
-      ${this.canEdit
-        ? html`<footer>
-            <button class="btn danger" ?disabled=${this._busy}
-              @click=${() => {
-                if (confirm(`Delete "${task.name}" and its history?`)) {
-                  this._run(() => deleteTask(this.hass, task.id), true);
-                }
-              }}>Delete</button>
+      ${live
+        ? html`<footer class="view-footer">
             <button class="btn" ?disabled=${this._busy}
-              @click=${() => this._run(async () => { this.task = await archiveTask(this.hass, task.id, !task.archived); })}>
-              ${task.archived ? "Restore" : "Archive"}
+              @click=${() => this._run(() => snoozeTask(this.hass, task.id, addDaysIso(todayIso(), 1)), true)}>
+              Snooze 1 day
             </button>
-            <span class="grow"></span>
-            <button class="btn primary" @click=${() => { this._draft = draftFrom(this.task); this._mode = "edit"; }}>Edit</button>
+            <button class="btn" ?disabled=${this._busy}
+              @click=${() => this._run(() => snoozeTask(this.hass, task.id, addDaysIso(todayIso(), 7)), true)}>
+              Snooze 1 week
+            </button>
+            <button class="btn primary done" ?disabled=${this._busy}
+              @click=${() => this._run(() => completeTask(this.hass, task.id, me ? { completed_by: me } : {}), true)}>
+              <ha-icon icon="mdi:check"></ha-icon>Mark done
+            </button>
           </footer>`
         : nothing}
     `;
@@ -614,14 +700,49 @@ export class UpkeepTaskDialog extends LitElement {
         min-height: 0;
         flex: 1;
       }
+      .grab {
+        display: none;
+      }
+      /* Phones: a bottom sheet that only grows as tall as its content and
+         always leaves a strip of dimmed page above it (tap it to close), so
+         the header never ends up under the status bar or notch. */
       @media (max-width: 600px) {
+        :host {
+          align-items: flex-end;
+        }
         .dialog {
           width: 100vw;
-          height: 100%;
-          max-height: 100%;
-          border-radius: 0;
-          padding-top: env(safe-area-inset-top);
-          padding-bottom: env(safe-area-inset-bottom);
+          max-height: calc(100% - 64px - env(safe-area-inset-top, 0px));
+          max-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px));
+          border-radius: 20px 20px 0 0;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          transition: transform 0.2s ease;
+          animation: sheet-up 0.22s ease-out;
+        }
+        .grab {
+          display: flex;
+          justify-content: center;
+          padding: 8px 0 2px;
+          touch-action: none;
+          cursor: grab;
+        }
+        .grab span {
+          width: 36px;
+          height: 4px;
+          border-radius: 2px;
+          background: var(--divider-color, rgba(127, 127, 127, 0.4));
+        }
+        .edit-header {
+          padding-top: 6px;
+        }
+        footer {
+          padding-bottom: 12px;
+        }
+      }
+      @keyframes sheet-up {
+        from {
+          transform: translateY(40%);
+          opacity: 0.4;
         }
       }
       header {
@@ -652,20 +773,134 @@ export class UpkeepTaskDialog extends LitElement {
       }
       .facts {
         display: grid;
-        gap: 8px;
-      }
-      .facts > div {
-        display: grid;
-        grid-template-columns: 96px 1fr;
+        gap: 10px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
       }
       .description {
         white-space: pre-wrap;
       }
-      .actions {
+      .view-header {
+        align-items: flex-start;
+        gap: 14px;
+        padding-top: 20px;
+      }
+      .view-header .icon-btn {
+        margin-top: 2px;
+      }
+      .view-header .bubble {
+        --tint: var(--upkeep-ok);
+        flex: none;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
         display: flex;
-        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        color: var(--tint);
+        background: color-mix(in srgb, var(--tint) 16%, transparent);
+        --mdc-icon-size: 24px;
+      }
+      .bubble.s-overdue {
+        --tint: var(--upkeep-overdue);
+      }
+      .bubble.s-due {
+        --tint: var(--upkeep-due);
+      }
+      .bubble.s-upcoming {
+        --tint: var(--upkeep-upcoming);
+      }
+      .bubble.s-snoozed,
+      .bubble.s-done {
+        --tint: var(--upkeep-muted);
+      }
+      .view-header .title {
+        flex: 1;
+        min-width: 0;
+      }
+      .view-header h2 {
+        font-size: 20px;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+      .view-header .due-text {
+        font-size: 14px;
+        margin-top: 2px;
+        white-space: normal;
+      }
+      .view-header .due-text .muted {
+        font-weight: 400;
+      }
+      .menu-wrap {
+        position: relative;
+      }
+      .menu {
+        position: absolute;
+        right: 0;
+        top: 44px;
+        z-index: 2;
+        min-width: 180px;
+        padding: 6px 0;
+        border-radius: 12px;
+        background: var(--card-background-color, var(--primary-background-color, #fff));
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+        border: 1px solid var(--divider-color);
+      }
+      .menu button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 10px 16px;
+        border: none;
+        background: none;
+        color: var(--primary-text-color);
+        text-align: left;
+        --mdc-icon-size: 20px;
+      }
+      .menu button ha-icon {
+        color: var(--secondary-text-color);
+      }
+      .menu button:hover {
+        background: var(--secondary-background-color);
+      }
+      .menu button.danger,
+      .menu button.danger ha-icon {
+        color: var(--error-color, #db4437);
+      }
+      .facts .fact {
+        display: grid;
+        grid-template-columns: 24px 104px 1fr;
+        align-items: center;
         gap: 8px;
-        margin: 20px 0 8px;
+        --mdc-icon-size: 18px;
+      }
+      .fact ha-icon {
+        color: var(--secondary-text-color);
+      }
+      .view-footer {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .view-footer .done {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 6px 18px;
+        --mdc-icon-size: 18px;
+      }
+      @media (max-width: 600px) {
+        .view-footer .btn {
+          flex: 1 1 0;
+          padding: 6px 8px;
+        }
+        .view-footer .done {
+          order: -1;
+          flex-basis: 100%;
+          min-height: 44px;
+        }
       }
       h3 {
         font-size: 14px;
