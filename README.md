@@ -114,7 +114,9 @@ data:
 Events for automations: `upkeep_task_due`, `upkeep_task_overdue`,
 `upkeep_task_completed`. The blueprint in
 `blueprints/automation/upkeep/notify_due.yaml` sends a phone notification when a
-task becomes due, optionally only for one person's tasks.
+task becomes due, optionally only for one person's tasks. To check that
+notifications reach your phone, open the automation and choose **Run actions**:
+it sends a test notification.
 
 ## Development
 
