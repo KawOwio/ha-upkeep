@@ -1,0 +1,14 @@
+{
+  "domain": "upkeep",
+  "name": "Upkeep",
+  "codeowners": ["@KawOwio"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/KawOwio/ha-upkeep",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/KawOwio/ha-upkeep/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
