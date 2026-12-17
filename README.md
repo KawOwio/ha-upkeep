@@ -111,10 +111,29 @@ data:
   assignees: [person.alex]
 ```
 
-Events for automations: `upkeep_task_due`, `upkeep_task_overdue`,
+### Phone notifications
+
+Upkeep notifies people on their phones by itself, no automation needed. When a
+task becomes due or overdue, each person assigned to it gets a notification on
+their Companion app phone, with **Mark done** and **Snooze 1 day** buttons.
+A person's phones are the Companion app devices tracked by their person entity
+(Settings → People). Tasks with nobody assigned send no notification unless you
+choose otherwise.
+
+To be reminded ahead of time, tick **Send a phone notification when it's coming
+up** on the task; it fires when the task enters its "coming up" window (the
+days-before setting next to it).
+
+Change this under Settings → Devices & services → Upkeep → **Configure**. To
+check that notifications arrive, run the **Upkeep: Send test notification**
+action (Developer tools → Actions), optionally for one person.
+
+Events for your own automations: `upkeep_task_upcoming`, `upkeep_task_due`,
+`upkeep_task_overdue`,
 `upkeep_task_completed`. The blueprint in
-`blueprints/automation/upkeep/notify_due.yaml` sends a phone notification when a
-task becomes due, optionally only for one person's tasks.
+`blueprints/automation/upkeep/notify_due.yaml` sends custom notifications from
+these events; turn off the built-in notifications if you use it, or you'll get
+two.
 
 ## Development
 

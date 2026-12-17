@@ -1,10 +1,25 @@
 {
   "services": {
-    "complete": { "service": "mdi:check-circle-outline" },
-    "snooze": { "service": "mdi:alarm-snooze" },
-    "skip": { "service": "mdi:skip-next-outline" },
-    "create_task": { "service": "mdi:plus-circle-outline" },
-    "update_task": { "service": "mdi:pencil-outline" },
-    "archive_task": { "service": "mdi:archive-outline" }
+    "complete": {
+      "service": "mdi:check-circle-outline"
+    },
+    "snooze": {
+      "service": "mdi:alarm-snooze"
+    },
+    "skip": {
+      "service": "mdi:skip-next-outline"
+    },
+    "create_task": {
+      "service": "mdi:plus-circle-outline"
+    },
+    "update_task": {
+      "service": "mdi:pencil-outline"
+    },
+    "archive_task": {
+      "service": "mdi:archive-outline"
+    },
+    "send_test_notification": {
+      "service": "mdi:cellphone-message"
+    }
   }
 }

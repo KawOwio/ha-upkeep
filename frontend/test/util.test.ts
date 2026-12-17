@@ -15,6 +15,7 @@ function task(overrides: Partial<Task>): Task {
     start_date: null,
     due_date: null,
     warn_days: 7,
+    notify_upcoming: false,
     catch_up: false,
     area_id: null,
     device_id: null,

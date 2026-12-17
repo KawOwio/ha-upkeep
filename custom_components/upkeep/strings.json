@@ -108,6 +108,10 @@
           "name": "Warn days",
           "description": "How many days ahead the task counts as upcoming."
         },
+        "notify_upcoming": {
+          "name": "Notify when coming up",
+          "description": "Also send a phone notification when the task starts counting as upcoming (warn days before it's due)."
+        },
         "catch_up": {
           "name": "Catch up",
           "description": "Fixed tasks only: step through every missed occurrence instead of jumping to the next future one."
@@ -178,6 +182,10 @@
           "name": "Warn days",
           "description": "How many days ahead the task counts as upcoming."
         },
+        "notify_upcoming": {
+          "name": "Notify when coming up",
+          "description": "Also send a phone notification when the task starts counting as upcoming (warn days before it's due)."
+        },
         "catch_up": {
           "name": "Catch up",
           "description": "Fixed tasks only: step through every missed occurrence instead of jumping to the next future one."
@@ -225,6 +233,16 @@
           "description": "Archive (on) or restore (off)."
         }
       }
+    },
+    "send_test_notification": {
+      "name": "Send test notification",
+      "description": "Sends a test notification to a person's phones, or to everyone's, to check that Upkeep notifications arrive.",
+      "fields": {
+        "person": {
+          "name": "Person",
+          "description": "Leave empty to send to every person's phones."
+        }
+      }
     }
   },
   "selector": {
@@ -233,6 +251,12 @@
         "floating": "Floating",
         "fixed": "Fixed",
         "one_off": "One-off"
+      }
+    },
+    "notify_unassigned": {
+      "options": {
+        "everyone": "Notify everyone",
+        "nobody": "Don't notify"
       }
     }
   },
@@ -260,6 +284,9 @@
     },
     "last_completed_in_future": {
       "message": "The last done date can't be in the future."
+    },
+    "no_phones": {
+      "message": "No Companion app phone found. Link the phone's device tracker to the person under Settings > People."
     }
   },
   "entity": {
@@ -279,6 +306,22 @@
     "todo": {
       "due_tasks": {
         "name": "Due tasks"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Phone notifications",
+        "description": "Upkeep sends a notification to the Companion app of each person assigned to a task when it becomes due. A person's phones are the Companion app devices tracked by their person entity.",
+        "data": {
+          "notify": "Send phone notifications",
+          "notify_overdue": "Also when a task becomes overdue",
+          "notify_unassigned": "Tasks with nobody assigned"
+        },
+        "data_description": {
+          "notify": "Turn off if you send your own notifications from an automation."
+        }
       }
     }
   }

@@ -52,6 +52,7 @@ interface Draft {
   last_done: string;
   due_date: string;
   warn_days: number;
+  notify_upcoming: boolean;
   catch_up: boolean;
   area_id: string;
   assignees: string[];
@@ -74,6 +75,7 @@ function draftFrom(task?: Task): Draft {
     last_done: task?.last_completed ?? todayIso(),
     due_date: task?.due_date ?? "",
     warn_days: task?.warn_days ?? 7,
+    notify_upcoming: task?.notify_upcoming ?? false,
     catch_up: task?.catch_up ?? false,
     area_id: task?.area_id ?? "",
     assignees: [...(task?.assignees ?? [])],
@@ -169,6 +171,7 @@ export class UpkeepTaskDialog extends LitElement {
       start_date: recurring && !fromDone ? d.start_date || null : null,
       due_date: recurring ? null : d.due_date || null,
       warn_days: Number(d.warn_days),
+      notify_upcoming: d.notify_upcoming,
       catch_up: d.schedule_type === "fixed" && d.catch_up,
       area_id: d.area_id || null,
       assignees: d.assignees,
@@ -435,6 +438,20 @@ export class UpkeepTaskDialog extends LitElement {
                   : nothing}`
             : this._dateField("Due by (optional)", d.due_date, (v) => this._set("due_date", v))}
 
+          <div class="group">
+            <span class="group-label">Coming up</span>
+            <div class="days">
+              <input type="number" min="0" max="365" aria-label="Days before it's due" .value=${String(d.warn_days)}
+                @input=${(e: InputEvent) => this._set("warn_days", Number((e.target as HTMLInputElement).value))} />
+              <span>days before it's due</span>
+            </div>
+            <label class="check">
+              <input type="checkbox" .checked=${d.notify_upcoming}
+                @change=${(e: Event) => this._set("notify_upcoming", (e.target as HTMLInputElement).checked)} />
+              Send a phone notification when it's coming up
+            </label>
+          </div>
+
           <label class="field">
             <span>Room</span>
             <select @change=${(e: Event) => this._set("area_id", (e.target as HTMLSelectElement).value)}>
@@ -488,11 +505,6 @@ export class UpkeepTaskDialog extends LitElement {
 
           <details>
             <summary>More options</summary>
-            <label class="field">
-              <span>Show as "coming up" this many days ahead</span>
-              <input type="number" min="0" max="365" .value=${String(d.warn_days)}
-                @input=${(e: InputEvent) => this._set("warn_days", Number((e.target as HTMLInputElement).value))} />
-            </label>
             <div class="field">
               <span>Icon</span>
               <upkeep-icon-picker .value=${d.icon}
@@ -660,6 +672,14 @@ export class UpkeepTaskDialog extends LitElement {
       textarea:focus {
         outline: none;
         border-bottom: 2px solid var(--primary-color);
+      }
+      .days {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .days input {
+        width: 80px;
       }
       .inline {
         display: flex;

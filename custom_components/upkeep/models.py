@@ -114,6 +114,7 @@ class Task:
     start_date: date | None = None
     due_date: date | None = None
     warn_days: int = 7
+    notify_upcoming: bool = False
     catch_up: bool = False
     area_id: str | None = None
     device_id: str | None = None
@@ -136,6 +137,7 @@ class Task:
             "start_date": _iso(self.start_date),
             "due_date": _iso(self.due_date),
             "warn_days": self.warn_days,
+            "notify_upcoming": self.notify_upcoming,
             "catch_up": self.catch_up,
             "area_id": self.area_id,
             "device_id": self.device_id,
@@ -163,6 +165,7 @@ class Task:
             start_date=_date_or_none(data.get("start_date")),
             due_date=_date_or_none(data.get("due_date")),
             warn_days=int(data.get("warn_days", 7)),
+            notify_upcoming=bool(data.get("notify_upcoming", False)),
             catch_up=bool(data.get("catch_up", False)),
             area_id=data.get("area_id"),
             device_id=data.get("device_id"),

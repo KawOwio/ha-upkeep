@@ -4,7 +4,7 @@ import { completeTask } from "./api.ts";
 import { dateFormat } from "./dates.ts";
 import { sharedStyles } from "./styles.ts";
 import type { HomeAssistant, Label, Task } from "./types.ts";
-import { formatDue, personName } from "./util.ts";
+import { formatDue, personName, type GroupBy } from "./util.ts";
 
 const STATUS_ICON: Record<string, string> = {
   overdue: "mdi:alert-circle",
@@ -18,7 +18,8 @@ export class UpkeepTaskRow extends LitElement {
     task: { attribute: false },
     labels: { attribute: false },
     compact: { type: Boolean },
-    hideArea: { type: Boolean, attribute: "hide-area" },
+    groupBy: { attribute: false },
+    groupKey: { attribute: false },
     _busy: { state: true },
   };
 
@@ -26,7 +27,9 @@ export class UpkeepTaskRow extends LitElement {
   task!: Task;
   labels: Map<string, Label> = new Map();
   compact = false;
-  hideArea = false;
+  /** The grouping this row is shown under: the group's own room, person or tag is not repeated as a chip. */
+  groupBy?: GroupBy;
+  groupKey?: string;
   private _busy = false;
 
   private _open() {
@@ -51,9 +54,17 @@ export class UpkeepTaskRow extends LitElement {
 
   render() {
     const task = this.task;
-    const area = !this.hideArea && task.area_id ? this.hass.areas?.[task.area_id]?.name : undefined;
-    const people = task.assignees.map((p) => personName(this.hass, p)).filter(Boolean);
-    const tags = task.labels.map((id) => this.labels.get(id)).filter((l): l is Label => !!l);
+    const hidden = (by: GroupBy, id: string) => this.groupBy === by && (by === "area" || this.groupKey === id);
+    const area =
+      task.area_id && !hidden("area", task.area_id) ? this.hass.areas?.[task.area_id]?.name : undefined;
+    const people = task.assignees
+      .filter((p) => !hidden("person", p))
+      .map((p) => personName(this.hass, p))
+      .filter(Boolean);
+    const tags = task.labels
+      .filter((id) => !hidden("label", id))
+      .map((id) => this.labels.get(id))
+      .filter((l): l is Label => !!l);
     const canComplete = task.status !== "done" && !task.archived;
     return html`
       <div class="row s-${task.status}" @click=${this._open} role="button" tabindex="0"

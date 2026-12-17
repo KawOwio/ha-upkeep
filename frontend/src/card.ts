@@ -201,7 +201,7 @@ export class UpkeepCard extends LitElement {
                   (g) => html`${showGroupTitles ? html`<div class="group">${g.title}</div>` : nothing}
                     ${g.tasks.map(
                       (t) => html`<upkeep-task-row .hass=${this.hass} .task=${t} .labels=${this._labels}
-                        ?compact=${this._config.compact} ?hide-area=${this._config.group_by === "area"}
+                        ?compact=${this._config.compact} .groupBy=${this._config.group_by} .groupKey=${g.key}
                         @upkeep-open-task=${() => navigate(`/upkeep?task=${t.id}`)}></upkeep-task-row>`,
                     )}`,
                 )}

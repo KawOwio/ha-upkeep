@@ -227,7 +227,7 @@ export class UpkeepPanel extends LitElement {
         <h2>${g.title} <span class="count">${g.tasks.length}</span></h2>
         ${g.tasks.map(
           (t) => html`<upkeep-task-row .hass=${this.hass} .task=${t} .labels=${this._labels}
-            ?hide-area=${this._groupBy === "area"} @upkeep-open-task=${(e: CustomEvent) => (this._dialogTask = e.detail.taskId)}></upkeep-task-row>`,
+            .groupBy=${this._groupBy} .groupKey=${g.key} @upkeep-open-task=${(e: CustomEvent) => (this._dialogTask = e.detail.taskId)}></upkeep-task-row>`,
         )}
       </ha-card>`,
     )}`;
