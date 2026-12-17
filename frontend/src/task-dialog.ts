@@ -253,10 +253,48 @@ export class UpkeepTaskDialog extends LitElement {
     return html`
       <div class="scrim" @click=${this._close}></div>
       <div class="dialog" role="dialog" aria-modal="true" aria-label=${this.task?.name ?? "New task"}>
+        <div class="grab" aria-hidden="true"
+          @touchstart=${this._dragStart} @touchmove=${this._dragMove} @touchend=${this._dragEnd}
+          @touchcancel=${this._dragEnd}><span></span></div>
         ${this._mode === "edit" ? this._renderEdit() : this._renderView()}
       </div>
     `;
   }
+
+  // Swipe the bottom sheet down by its handle to close it (phones only).
+  private _dragY: number | null = null;
+  private _dragDy = 0;
+
+  private _sheet(): HTMLElement | null {
+    return this.renderRoot.querySelector(".dialog");
+  }
+
+  private _dragStart = (e: TouchEvent) => {
+    this._dragY = e.touches[0].clientY;
+    this._dragDy = 0;
+    const el = this._sheet();
+    if (el) el.style.transition = "none";
+  };
+
+  private _dragMove = (e: TouchEvent) => {
+    if (this._dragY === null) return;
+    this._dragDy = Math.max(0, e.touches[0].clientY - this._dragY);
+    const el = this._sheet();
+    if (el) el.style.transform = `translateY(${this._dragDy}px)`;
+    e.preventDefault();
+  };
+
+  private _dragEnd = () => {
+    if (this._dragY === null) return;
+    const el = this._sheet();
+    const close = this._dragDy > 80;
+    this._dragY = null;
+    if (el) {
+      el.style.transition = "";
+      el.style.transform = "";
+    }
+    if (close) this._close();
+  };
 
   private get _fmt(): DateFormat {
     return dateFormat(this.hass.locale);
@@ -614,14 +652,49 @@ export class UpkeepTaskDialog extends LitElement {
         min-height: 0;
         flex: 1;
       }
+      .grab {
+        display: none;
+      }
+      /* Phones: a bottom sheet that only grows as tall as its content and
+         always leaves a strip of dimmed page above it (tap it to close), so
+         the header never ends up under the status bar or notch. */
       @media (max-width: 600px) {
+        :host {
+          align-items: flex-end;
+        }
         .dialog {
           width: 100vw;
-          height: 100%;
-          max-height: 100%;
-          border-radius: 0;
-          padding-top: env(safe-area-inset-top);
-          padding-bottom: env(safe-area-inset-bottom);
+          max-height: calc(100% - 64px - env(safe-area-inset-top, 0px));
+          max-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px));
+          border-radius: 20px 20px 0 0;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          transition: transform 0.2s ease;
+          animation: sheet-up 0.22s ease-out;
+        }
+        .grab {
+          display: flex;
+          justify-content: center;
+          padding: 8px 0 2px;
+          touch-action: none;
+          cursor: grab;
+        }
+        .grab span {
+          width: 36px;
+          height: 4px;
+          border-radius: 2px;
+          background: var(--divider-color, rgba(127, 127, 127, 0.4));
+        }
+        .edit-header {
+          padding-top: 6px;
+        }
+        footer {
+          padding-bottom: 12px;
+        }
+      }
+      @keyframes sheet-up {
+        from {
+          transform: translateY(40%);
+          opacity: 0.4;
         }
       }
       header {
