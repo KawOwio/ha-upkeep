@@ -128,6 +128,35 @@ Change this under Settings → Devices & services → Upkeep → **Configure**. 
 check that notifications arrive, run the **Upkeep: Send test notification**
 action (Developer tools → Actions), optionally for one person.
 
+### Task time
+
+Each task can have a time of day (optional). Its notifications go out at that
+time, and the due, overdue and coming-up events fire then too. Without a
+time, they happen at 12:00.
+
+### Let automations do a task
+
+The **Upkeep - do a task automatically** blueprint
+(`blueprints/automation/upkeep/run_task.yaml`) runs actions when a task becomes
+due, and can mark it done when something happens.
+
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FKawOwio%2Fha-upkeep%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fupkeep%2Frun_task.yaml)
+
+For example, with a robot mower:
+
+1. Create a task "Mow the lawn", every 1 week, time 10:00.
+2. Import the blueprint and create an automation from it:
+   - **Task**: Upkeep Mow the lawn
+   - **When it's due, do**: Lawn mower: Start mowing
+   - **Mark done when**: the mower's state changes to Docked
+3. At 10:00 on the due day the mower starts; when it docks, the task is marked
+   done and the next one is scheduled. It only marks the task done while it's
+   due or overdue, so other mowing runs don't count.
+
+For your own automations, `upkeep.complete` accepts the task's sensor as
+`entity_id`, and every event carries the task's `entity_id`, so an event
+trigger can filter on one task.
+
 Events for your own automations: `upkeep_task_upcoming`, `upkeep_task_due`,
 `upkeep_task_overdue`,
 `upkeep_task_completed`. The blueprint in

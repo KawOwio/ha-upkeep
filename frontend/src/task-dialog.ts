@@ -53,6 +53,7 @@ interface Draft {
   due_date: string;
   warn_days: number;
   notify_upcoming: boolean;
+  due_time: string;
   catch_up: boolean;
   area_id: string;
   assignees: string[];
@@ -76,6 +77,7 @@ function draftFrom(task?: Task): Draft {
     due_date: task?.due_date ?? "",
     warn_days: task?.warn_days ?? 7,
     notify_upcoming: task?.notify_upcoming ?? false,
+    due_time: task?.due_time ?? "",
     catch_up: task?.catch_up ?? false,
     area_id: task?.area_id ?? "",
     assignees: [...(task?.assignees ?? [])],
@@ -172,6 +174,7 @@ export class UpkeepTaskDialog extends LitElement {
       due_date: recurring ? null : d.due_date || null,
       warn_days: Number(d.warn_days),
       notify_upcoming: d.notify_upcoming,
+      due_time: d.due_time || null,
       catch_up: d.schedule_type === "fixed" && d.catch_up,
       area_id: d.area_id || null,
       assignees: d.assignees,
@@ -278,7 +281,7 @@ export class UpkeepTaskDialog extends LitElement {
       <div class="content">
         <div class="facts">
           <div><span class="muted">Due</span><span class="due-text s-${task.status}">${formatDue(task, fmt)}${task.next_due && task.days_until_due !== null && Math.abs(task.days_until_due) < 14 ? html` <span class="muted">(${formatShortDate(task.next_due, fmt)})</span>` : nothing}</span></div>
-          <div><span class="muted">Schedule</span><span>${scheduleSummary(task)}</span></div>
+          <div><span class="muted">Schedule</span><span>${scheduleSummary(task)}${task.due_time ? `, at ${task.due_time}` : ""}</span></div>
           ${task.last_completed ? html`<div><span class="muted">Last done</span><span>${formatShortDate(task.last_completed, fmt)}</span></div>` : nothing}
           ${area ? html`<div><span class="muted">Room</span><span>${area}</span></div>` : nothing}
           ${task.assignees.length ? html`<div><span class="muted">Who</span><span>${task.assignees.map((p) => personName(this.hass, p) ?? p).join(", ")}</span></div>` : nothing}
@@ -437,6 +440,18 @@ export class UpkeepTaskDialog extends LitElement {
                     </label>`
                   : nothing}`
             : this._dateField("Due by (optional)", d.due_date, (v) => this._set("due_date", v))}
+
+          <label class="field">
+            <span>Time (optional)</span>
+            <div class="days">
+              <input type="time" .value=${d.due_time}
+                @input=${(e: InputEvent) => this._set("due_time", (e.target as HTMLInputElement).value)} />
+              ${d.due_time
+                ? html`<button type="button" class="btn" @click=${() => this._set("due_time", "")}>Clear</button>`
+                : nothing}
+            </div>
+            <p class="help">Notifications and automations run at this time on the day. Empty means midday.</p>
+          </label>
 
           <div class="group">
             <span class="group-label">Coming up</span>
@@ -678,8 +693,11 @@ export class UpkeepTaskDialog extends LitElement {
         align-items: center;
         gap: 12px;
       }
-      .days input {
+      .days input[type="number"] {
         width: 80px;
+      }
+      .days input[type="time"] {
+        width: 140px;
       }
       .inline {
         display: flex;

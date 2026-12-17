@@ -32,6 +32,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> bool:
     """Set up Upkeep from a config entry."""
     manager = TaskManager(hass)
+    manager.entry_id = entry.entry_id
     await manager.async_load()
     entry.runtime_data = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

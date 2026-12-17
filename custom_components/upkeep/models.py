@@ -7,7 +7,7 @@ unit tested on their own and serialised straight into the storage file.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import Any
 
@@ -115,6 +115,7 @@ class Task:
     due_date: date | None = None
     warn_days: int = 7
     notify_upcoming: bool = False
+    due_time: time | None = None
     catch_up: bool = False
     area_id: str | None = None
     device_id: str | None = None
@@ -138,6 +139,7 @@ class Task:
             "due_date": _iso(self.due_date),
             "warn_days": self.warn_days,
             "notify_upcoming": self.notify_upcoming,
+            "due_time": self.due_time.strftime("%H:%M") if self.due_time else None,
             "catch_up": self.catch_up,
             "area_id": self.area_id,
             "device_id": self.device_id,
@@ -166,6 +168,7 @@ class Task:
             due_date=_date_or_none(data.get("due_date")),
             warn_days=int(data.get("warn_days", 7)),
             notify_upcoming=bool(data.get("notify_upcoming", False)),
+            due_time=time.fromisoformat(data["due_time"]) if data.get("due_time") else None,
             catch_up=bool(data.get("catch_up", False)),
             area_id=data.get("area_id"),
             device_id=data.get("device_id"),

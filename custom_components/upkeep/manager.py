@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import logging
 from typing import Any, Literal
 
@@ -12,9 +12,10 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
+    entity_registry as er,
     label_registry as lr,
 )
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_point_in_time, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
@@ -24,6 +25,7 @@ from .const import (
     ATTR_LABELS,
     ATTR_SCHEDULE_TYPE,
     ATTR_START_DATE,
+    DEFAULT_DUE_TIME,
     DEFAULT_WARN_DAYS,
     DOMAIN,
     EVENT_TASK_COMPLETED,
@@ -50,6 +52,12 @@ _LOGGER = logging.getLogger(__name__)
 
 type ChangeAction = Literal["created", "updated", "removed"]
 type ChangeListener = Callable[[ChangeAction, Task], None]
+
+_STATUS_EVENTS = {
+    TaskStatus.DUE: EVENT_TASK_DUE,
+    TaskStatus.OVERDUE: EVENT_TASK_OVERDUE,
+    TaskStatus.UPCOMING: EVENT_TASK_UPCOMING,
+}
 
 # Fields that change how next_due is computed.
 _SCHEDULE_FIELDS = {"schedule_type", "interval", "start_date", "due_date", "last_completed"}
@@ -79,6 +87,10 @@ class TaskManager:
         self._statuses: dict[str, TaskStatus] = {}
         self._listeners: list[ChangeListener] = []
         self._unsubs: list[CALLBACK_TYPE] = []
+        # Status events waiting for their task's time of day, by task id.
+        self._pending: dict[str, CALLBACK_TYPE] = {}
+        # Set by the config entry; used to put the task's sensor entity in events.
+        self.entry_id: str | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -97,9 +109,12 @@ class TaskManager:
                 self._history[task_id] = [Completion.from_dict(e) for e in entries]
 
         # Seed statuses without firing events, so a restart does not re-notify.
+        # A status reached today whose time hasn't come yet is still scheduled.
         today = self.today()
         for task in self.tasks.values():
-            self._statuses[task.id] = compute_status(task, today)
+            status = self._statuses[task.id] = compute_status(task, today)
+            if not task.archived and self._reached_today(task, status, today):
+                self._schedule_event(task, status, fire_if_past=False)
 
         self._unsubs.append(
             async_track_time_change(self.hass, self._async_midnight, hour=0, minute=0, second=5)
@@ -116,9 +131,10 @@ class TaskManager:
 
     async def async_unload(self) -> None:
         """Stop listeners and flush pending writes."""
-        for unsub in self._unsubs:
+        for unsub in [*self._unsubs, *self._pending.values()]:
             unsub()
         self._unsubs.clear()
+        self._pending.clear()
         await self._store.async_save(self._data_to_save())
 
     @callback
@@ -153,8 +169,11 @@ class TaskManager:
     def _changed(self, action: ChangeAction, task: Task) -> None:
         if action == "removed":
             self._statuses.pop(task.id, None)
-        else:
-            self._check_transition(task, self.today())
+            if unsub := self._pending.pop(task.id, None):
+                unsub()
+        elif not self._check_transition(task, self.today()) and task.id in self._pending:
+            # Same status, but the time may have changed: re-plan today's event.
+            self._schedule_event(task, self._statuses[task.id])
         self._schedule_save()
         for listener in list(self._listeners):
             listener(action, task)
@@ -362,16 +381,22 @@ class TaskManager:
                 label_ids.append(label.label_id)
         return label_ids
 
-    @staticmethod
-    def _event_data(task: Task) -> dict[str, Any]:
+    def _event_data(self, task: Task) -> dict[str, Any]:
+        entity_id = None
+        if self.entry_id:
+            entity_id = er.async_get(self.hass).async_get_entity_id(
+                "sensor", DOMAIN, f"{self.entry_id}_{task.id}"
+            )
         return {
             "task_id": task.id,
+            "entity_id": entity_id,
             "name": task.name,
             "next_due": task.next_due.isoformat() if task.next_due else None,
             "area_id": task.area_id,
             "assignees": list(task.assignees),
             "labels": list(task.labels),
             "notify_upcoming": task.notify_upcoming,
+            "due_time": task.due_time.strftime("%H:%M") if task.due_time else None,
         }
 
     @callback
@@ -382,14 +407,57 @@ class TaskManager:
         self._statuses[task.id] = new
         if new == old or task.archived:
             return new != old
-        if new is TaskStatus.DUE:
-            self.hass.bus.async_fire(EVENT_TASK_DUE, self._event_data(task))
-        elif new is TaskStatus.OVERDUE:
-            self.hass.bus.async_fire(EVENT_TASK_OVERDUE, self._event_data(task))
-        elif new is TaskStatus.UPCOMING and old is not None:
-            # Not when a task is created or loaded already inside its warning window.
-            self.hass.bus.async_fire(EVENT_TASK_UPCOMING, self._event_data(task))
+        if new in (TaskStatus.DUE, TaskStatus.OVERDUE) or (
+            # Not when a task is created already inside its warning window.
+            new is TaskStatus.UPCOMING and old is not None
+        ):
+            self._schedule_event(task, new)
         return True
+
+    @staticmethod
+    def _reached_today(task: Task, status: TaskStatus, today: date) -> bool:
+        """Whether a task moved into this status today (used after a restart)."""
+        if task.next_due is None:
+            return False
+        if task.snoozed_until == today and status in (TaskStatus.DUE, TaskStatus.OVERDUE):
+            return True
+        if status is TaskStatus.DUE:
+            return task.next_due == today
+        if status is TaskStatus.OVERDUE:
+            return task.next_due == today - timedelta(days=1)
+        if status is TaskStatus.UPCOMING:
+            return task.next_due - timedelta(days=task.warn_days) == today
+        return False
+
+    @callback
+    def _schedule_event(self, task: Task, status: TaskStatus, *, fire_if_past: bool = True) -> None:
+        """Fire the status event at the task's time today (midday if it has none)."""
+        if unsub := self._pending.pop(task.id, None):
+            unsub()
+        at = dt_util.as_local(
+            datetime.combine(
+                self.today(),
+                task.due_time or DEFAULT_DUE_TIME,
+                tzinfo=dt_util.get_default_time_zone(),
+            )
+        )
+
+        @callback
+        def fire(_now: datetime | None = None) -> None:
+            self._pending.pop(task.id, None)
+            current = self.tasks.get(task.id)
+            # Done, snoozed or deleted in the meantime: nothing to announce.
+            if current is None or current.archived:
+                return
+            if compute_status(current, self.today()) is not status:
+                return
+            self.hass.bus.async_fire(_STATUS_EVENTS[status], self._event_data(current))
+
+        if at <= dt_util.now():
+            if fire_if_past:
+                fire()
+            return
+        self._pending[task.id] = async_track_point_in_time(self.hass, fire, at)
 
     @callback
     def async_recompute(self) -> None:

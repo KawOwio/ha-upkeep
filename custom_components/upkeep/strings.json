@@ -104,6 +104,10 @@
           "name": "Last done",
           "description": "When it was last done, if before it was added. A floating task is then next due this date plus the interval."
         },
+        "due_time": {
+          "name": "Time",
+          "description": "Time of day when notifications go out and the due, overdue and upcoming events fire. Leave empty for 12:00."
+        },
         "warn_days": {
           "name": "Warn days",
           "description": "How many days ahead the task counts as upcoming."
@@ -177,6 +181,10 @@
         "last_completed": {
           "name": "Last done",
           "description": "When it was last done, if before it was added. A floating task is then next due this date plus the interval."
+        },
+        "due_time": {
+          "name": "Time",
+          "description": "Time of day when notifications go out and the due, overdue and upcoming events fire. Leave empty for 12:00."
         },
         "warn_days": {
           "name": "Warn days",
