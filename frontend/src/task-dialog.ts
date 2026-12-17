@@ -314,7 +314,19 @@ export class UpkeepTaskDialog extends LitElement {
         : "";
     const fact = (icon: string, label: string, value: unknown) =>
       html`<div class="fact"><ha-icon icon=${icon}></ha-icon><span class="muted">${label}</span><span>${value}</span></div>`;
-    const menu = [
+    const menu: { icon: string; label: string; danger?: boolean; run: () => void }[] = [
+      ...(this.canEdit
+        ? [
+            {
+              icon: "mdi:pencil-outline",
+              label: "Edit",
+              run: () => {
+                this._draft = draftFrom(this.task);
+                this._mode = "edit";
+              },
+            },
+          ]
+        : []),
       ...(live && task.snoozed_until
         ? [{ icon: "mdi:alarm-off", label: "Unsnooze", run: () => this._run(() => snoozeTask(this.hass, task.id, null)) }]
         : []),
@@ -353,12 +365,6 @@ export class UpkeepTaskDialog extends LitElement {
             ${formatDue(task, fmt)}${nearDate ? html` <span class="muted">· ${nearDate}</span>` : nothing}
           </div>
         </div>
-        ${this.canEdit
-          ? html`<button class="icon-btn" aria-label="Edit" title="Edit"
-              @click=${() => { this._draft = draftFrom(this.task); this._mode = "edit"; }}>
-              <ha-icon icon="mdi:pencil-outline"></ha-icon>
-            </button>`
-          : nothing}
         ${menu.length
           ? html`<div class="menu-wrap">
               <button class="icon-btn" aria-label="More" title="More" aria-haspopup="menu"

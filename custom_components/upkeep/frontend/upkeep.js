@@ -883,7 +883,7 @@ var Q=globalThis,X=Q.ShadowRoot&&(Q.ShadyCSS===void 0||Q.ShadyCSS.nativeShadow)&
           @touchcancel=${this._dragEnd}><span></span></div>
         ${this._mode==="edit"?this._renderEdit():this._renderView()}
       </div>
-    `}_sheet(){return this.renderRoot.querySelector(".dialog")}get _fmt(){return k(this.hass.locale)}_renderView(){let e=this.task,s=this._fmt,a=e.area_id?this.hass.areas?.[e.area_id]?.name:void 0,n=S(this.hass),r=!e.archived&&e.status!=="done",l=e.next_due&&e.days_until_due!==null&&Math.abs(e.days_until_due)<14?y(e.next_due,s):"",c=(h,u,m)=>o`<div class="fact"><ha-icon icon=${h}></ha-icon><span class="muted">${u}</span><span>${m}</span></div>`,p=[...r&&e.snoozed_until?[{icon:"mdi:alarm-off",label:"Unsnooze",run:()=>this._run(()=>ie(this.hass,e.id,null))}]:[],...r&&e.schedule_type==="fixed"?[{icon:"mdi:skip-next",label:"Skip this one",run:()=>this._run(()=>Je(this.hass,e.id),!0)}]:[],...this.canEdit?[{icon:e.archived?"mdi:archive-arrow-up-outline":"mdi:archive-outline",label:e.archived?"Restore":"Archive",run:()=>this._run(async()=>{this.task=await Ve(this.hass,e.id,!e.archived)})},{icon:"mdi:delete-outline",label:"Delete",danger:!0,run:()=>{confirm(`Delete "${e.name}" and its history?`)&&this._run(()=>qe(this.hass,e.id),!0)}}]:[]];return o`
+    `}_sheet(){return this.renderRoot.querySelector(".dialog")}get _fmt(){return k(this.hass.locale)}_renderView(){let e=this.task,s=this._fmt,a=e.area_id?this.hass.areas?.[e.area_id]?.name:void 0,n=S(this.hass),r=!e.archived&&e.status!=="done",l=e.next_due&&e.days_until_due!==null&&Math.abs(e.days_until_due)<14?y(e.next_due,s):"",c=(h,u,m)=>o`<div class="fact"><ha-icon icon=${h}></ha-icon><span class="muted">${u}</span><span>${m}</span></div>`,p=[...this.canEdit?[{icon:"mdi:pencil-outline",label:"Edit",run:()=>{this._draft=he(this.task),this._mode="edit"}}]:[],...r&&e.snoozed_until?[{icon:"mdi:alarm-off",label:"Unsnooze",run:()=>this._run(()=>ie(this.hass,e.id,null))}]:[],...r&&e.schedule_type==="fixed"?[{icon:"mdi:skip-next",label:"Skip this one",run:()=>this._run(()=>Je(this.hass,e.id),!0)}]:[],...this.canEdit?[{icon:e.archived?"mdi:archive-arrow-up-outline":"mdi:archive-outline",label:e.archived?"Restore":"Archive",run:()=>this._run(async()=>{this.task=await Ve(this.hass,e.id,!e.archived)})},{icon:"mdi:delete-outline",label:"Delete",danger:!0,run:()=>{confirm(`Delete "${e.name}" and its history?`)&&this._run(()=>qe(this.hass,e.id),!0)}}]:[]];return o`
       <header class="view-header">
         <div class="bubble s-${e.status}"><ha-icon .icon=${e.icon??"mdi:wrench"}></ha-icon></div>
         <div class="title">
@@ -892,10 +892,6 @@ var Q=globalThis,X=Q.ShadowRoot&&(Q.ShadyCSS===void 0||Q.ShadyCSS.nativeShadow)&
             ${de(e,s)}${l?o` <span class="muted">· ${l}</span>`:d}
           </div>
         </div>
-        ${this.canEdit?o`<button class="icon-btn" aria-label="Edit" title="Edit"
-              @click=${()=>{this._draft=he(this.task),this._mode="edit"}}>
-              <ha-icon icon="mdi:pencil-outline"></ha-icon>
-            </button>`:d}
         ${p.length?o`<div class="menu-wrap">
               <button class="icon-btn" aria-label="More" title="More" aria-haspopup="menu"
                 aria-expanded=${this._menuOpen} @click=${h=>{h.stopPropagation(),this._menuOpen=!this._menuOpen}}>
