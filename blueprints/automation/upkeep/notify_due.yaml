@@ -1,0 +1,54 @@
+blueprint:
+  name: Upkeep - notify when a task is due
+  description: >-
+    Sends a phone notification when an Upkeep task becomes due or overdue.
+    Optionally only for tasks assigned to one person.
+  domain: automation
+  source_url: https://github.com/KawOwio/ha-upkeep/blob/main/blueprints/automation/upkeep/notify_due.yaml
+  input:
+    notify_device:
+      name: Phone
+      description: Companion app device to notify.
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    assignee:
+      name: Only tasks assigned to
+      description: Leave empty to be told about every task.
+      default: ""
+      selector:
+        entity:
+          filter:
+            domain: person
+    include_overdue:
+      name: Also when overdue
+      default: true
+      selector:
+        boolean:
+
+mode: queued
+
+variables:
+  assignee: !input assignee
+  include_overdue: !input include_overdue
+
+triggers:
+  - trigger: event
+    event_type: upkeep_task_due
+  - trigger: event
+    event_type: upkeep_task_overdue
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ (include_overdue or trigger.event.event_type == 'upkeep_task_due')
+         and (not assignee or assignee in trigger.event.data.assignees) }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: >-
+      {{ 'Overdue' if trigger.event.event_type == 'upkeep_task_overdue' else 'Due today' }}
+    message: "{{ trigger.event.data.name }}"

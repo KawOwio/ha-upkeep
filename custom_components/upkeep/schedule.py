@@ -148,3 +148,29 @@ def days_until_due(task: Task, today: date) -> int | None:
     if task.next_due is None:
         return None
     return (task.next_due - today).days
+
+
+def projected_due_dates(task: Task, start: date, end: date, limit: int = 366) -> list[date]:
+    """Due dates of a task falling in [start, end), for calendar views.
+
+    The first is the real next_due; later ones assume each occurrence is done
+    on time, which is exact for fixed tasks and a forecast for floating ones.
+    """
+    if task.next_due is None or task.archived:
+        return []
+    dates: list[date] = []
+    current = task.next_due
+    if task.schedule_type is ScheduleType.ONE_OFF or task.interval is None:
+        return [current] if start <= current < end else []
+    anchor = task.start_date or current
+    if task.schedule_type is ScheduleType.FIXED and current < start:
+        # Jump straight to the window instead of stepping through it.
+        current = occurrence_after(anchor, task.interval, start, inclusive=True)
+    while current < end and len(dates) < limit:
+        if current >= start:
+            dates.append(current)
+        if task.schedule_type is ScheduleType.FIXED:
+            current = occurrence_after(anchor, task.interval, current)
+        else:
+            current = add_interval(current, task.interval)
+    return dates
