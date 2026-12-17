@@ -9,6 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
+from .frontend import async_register_panel, async_remove_panel
 from .manager import TaskManager
 from .services import async_setup_services
 from .websocket_api import async_setup_websocket_api
@@ -33,6 +34,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> bo
     await manager.async_load()
     entry.runtime_data = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_register_panel(hass)
     return True
 
 
@@ -40,5 +42,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> b
     """Unload an Upkeep config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        async_remove_panel(hass)
         await entry.runtime_data.async_unload()
     return unloaded

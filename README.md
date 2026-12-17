@@ -3,8 +3,19 @@
 A custom Home Assistant integration for tracking recurring home maintenance,
 consumable replacements and service intervals.
 
-> Work in progress. The task engine, entities, service actions and websocket
-> API are in place; the sidebar panel and the dashboard card follow.
+> Work in progress. The task engine, entities, service actions and the
+> **Upkeep** sidebar panel are in place; the dashboard card follows.
+
+## Sidebar panel
+
+After setup, **Upkeep** appears in the sidebar for every user:
+
+- List of tasks grouped by room, person, tag or status, with search, "My tasks"
+  (tasks assigned to the person linked to your user) and archived tasks.
+- Month calendar of due dates.
+- Tap a task for its details and history, to mark it done, snooze or skip it.
+- Admins can add, edit, archive and delete tasks. Tags are picked from existing
+  labels or typed in; new tags become Home Assistant labels.
 
 ## Task types
 
@@ -85,5 +96,17 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-CI runs the tests, ruff, Home Assistant's `hassfest` validation and HACS validation
+Frontend (TypeScript + Lit, bundled with esbuild into
+`custom_components/upkeep/frontend/upkeep.js`, which is committed so HACS
+users need no build step):
+
+```bash
+cd frontend
+npm ci
+npm run build      # or: npm run watch
+npm run typecheck
+npm test
+```
+
+CI runs the tests, ruff, the frontend checks (including that the committed bundle matches the source), Home Assistant's `hassfest` validation and HACS validation
 on every pull request.

@@ -1,0 +1,21 @@
+{
+  "name": "upkeep-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sidebar panel and dashboard card for the Upkeep Home Assistant integration",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2021 --minify --legal-comments=none --outfile=../custom_components/upkeep/frontend/upkeep.js",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/check_version.mjs && node --test --experimental-strip-types test/*.test.ts"
+  },
+  "dependencies": {
+    "lit": "^3.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.0",
+    "typescript": "~5.9.3"
+  }
+}
