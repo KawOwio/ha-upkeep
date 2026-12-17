@@ -87,6 +87,7 @@ class UpkeepTaskSensor(UpkeepEntity, SensorEntity):
             "interval": task.interval.as_dict() if task.interval else None,
             "last_completed": task.last_completed,
             "snoozed_until": task.snoozed_until,
+            "due_time": task.due_time.strftime("%H:%M") if task.due_time else None,
             "assignees": task.assignees,
             "labels": task.labels,
         }

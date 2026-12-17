@@ -224,9 +224,10 @@ async def test_coming_up_only_for_tasks_that_ask(
     await hass.async_block_till_done()
     assert events == []
 
-    freezer.move_to("2026-01-18 00:00:05+00:00")
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    for when in ("2026-01-18 00:00:05+00:00", "2026-01-18 12:00:01+00:00"):
+        freezer.move_to(when)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
 
     assert sorted(e.data["name"] for e in events) == ["Clean gutters", "Service boiler"]
     assert [(c.data["title"], c.data["message"]) for c in phones] == [

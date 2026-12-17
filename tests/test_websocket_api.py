@@ -111,4 +111,4 @@ async def test_version(
 ) -> None:
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "upkeep/version"})
-    assert (await client.receive_json())["result"] == {"version": "0.3.0"}
+    assert (await client.receive_json())["result"] == {"version": "0.4.0"}

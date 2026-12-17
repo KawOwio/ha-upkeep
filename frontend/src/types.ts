@@ -20,6 +20,8 @@ export interface Task {
   due_date: string | null;
   warn_days: number;
   notify_upcoming: boolean;
+  /** "HH:MM" in Home Assistant's time zone; null means midday. */
+  due_time: string | null;
   catch_up: boolean;
   area_id: string | null;
   device_id: string | null;
@@ -62,6 +64,7 @@ export type TaskInput = Partial<
     | "due_date"
     | "warn_days"
     | "notify_upcoming"
+    | "due_time"
     | "catch_up"
     | "area_id"
     | "device_id"

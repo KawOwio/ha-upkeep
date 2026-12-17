@@ -1,5 +1,6 @@
 """Constants for the Upkeep integration."""
 
+from datetime import time
 from typing import Final
 
 DOMAIN: Final = "upkeep"
@@ -12,6 +13,8 @@ SAVE_DELAY: Final = 1
 
 DEFAULT_ICON: Final = "mdi:wrench"
 DEFAULT_WARN_DAYS: Final = 7
+# When due/overdue/upcoming events and notifications go out if a task has no time.
+DEFAULT_DUE_TIME: Final = time(12, 0)
 MAX_HISTORY: Final = 100
 
 EVENT_TASK_DUE: Final = "upkeep_task_due"
@@ -33,6 +36,7 @@ ATTR_DUE_DATE: Final = "due_date"
 ATTR_LAST_COMPLETED: Final = "last_completed"
 ATTR_WARN_DAYS: Final = "warn_days"
 ATTR_NOTIFY_UPCOMING: Final = "notify_upcoming"
+ATTR_DUE_TIME: Final = "due_time"
 ATTR_CATCH_UP: Final = "catch_up"
 ATTR_AREA_ID: Final = "area_id"
 ATTR_DEVICE_ID: Final = "device_id"

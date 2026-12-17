@@ -1,0 +1,73 @@
+blueprint:
+  name: Upkeep - do a task automatically
+  description: >-
+    When an Upkeep task becomes due (at its time, or midday), run actions:
+    for example start the robot mower. Optionally mark the task done when
+    something happens, for example the mower is back on its dock.
+  domain: automation
+  source_url: https://github.com/KawOwio/ha-upkeep/blob/main/blueprints/automation/upkeep/run_task.yaml
+  input:
+    task:
+      name: Task
+      description: The Upkeep task (its sensor).
+      selector:
+        entity:
+          filter:
+            integration: upkeep
+            domain: sensor
+    due_actions:
+      name: When it's due, do
+      description: For example "Lawn mower - Start mowing".
+      default: []
+      selector:
+        action:
+    also_overdue:
+      name: Also when it becomes overdue
+      description: Run the actions again the day after if the task still isn't done.
+      default: false
+      selector:
+        boolean:
+    done_trigger:
+      name: Mark done when
+      description: >-
+        Optional. For example "Lawn mower changed to Docked". Only marks the
+        task done while it's due or overdue.
+      default: []
+      selector:
+        trigger:
+
+mode: queued
+
+variables:
+  task: !input task
+  also_overdue: !input also_overdue
+
+triggers:
+  - trigger: event
+    event_type: upkeep_task_due
+    event_data:
+      entity_id: !input task
+    id: upkeep_due
+  - trigger: event
+    event_type: upkeep_task_overdue
+    event_data:
+      entity_id: !input task
+    id: upkeep_overdue
+  - triggers: !input done_trigger
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'upkeep_due' or (trigger.id == 'upkeep_overdue' and also_overdue) }}
+        sequence: !input due_actions
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.id not in ['upkeep_due', 'upkeep_overdue']
+                 and state_attr(task, 'status') in ['due', 'overdue'] }}
+        sequence:
+          - action: upkeep.complete
+            data:
+              entity_id: "{{ task }}"

@@ -1,6 +1,6 @@
 """Tests for the task manager, services and storage."""
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -183,23 +183,65 @@ async def test_archive(hass: HomeAssistant, manager: TaskManager) -> None:
     assert manager.tasks[task["id"]].archived
 
 
-async def test_midnight_fires_due_and_overdue(
+async def tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory, when: str) -> None:
+    freezer.move_to(when)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_due_and_overdue_events_fire_at_midday(
     hass: HomeAssistant, manager: TaskManager, freezer: FrozenDateTimeFactory
 ) -> None:
     due: list[Event] = async_capture_events(hass, EVENT_TASK_DUE)
     overdue: list[Event] = async_capture_events(hass, EVENT_TASK_OVERDUE)
-    await create(hass, name="Tomorrow", schedule_type="one_off", due_date="2026-01-16")
+    task = await create(hass, name="Tomorrow", schedule_type="one_off", due_date="2026-01-16")
     assert not due
 
-    freezer.move_to("2026-01-16 00:00:05+00:00")
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert [e.data["name"] for e in due] == ["Tomorrow"]
+    await tick(hass, freezer, "2026-01-16 00:00:05+00:00")
+    assert manager.get_task(task["id"]).next_due == date(2026, 1, 16)
+    assert not due  # Status changes at midnight, the event waits for midday.
 
-    freezer.move_to("2026-01-17 00:00:05+00:00")
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await tick(hass, freezer, "2026-01-16 12:00:01+00:00")
+    assert [e.data["name"] for e in due] == ["Tomorrow"]
+    assert due[0].data["entity_id"] == "sensor.upkeep_tomorrow"
+
+    await tick(hass, freezer, "2026-01-17 00:00:05+00:00")
+    await tick(hass, freezer, "2026-01-17 12:00:01+00:00")
     assert [e.data["name"] for e in overdue] == ["Tomorrow"]
+
+
+async def test_events_fire_at_the_task_time(
+    hass: HomeAssistant, manager: TaskManager, freezer: FrozenDateTimeFactory
+) -> None:
+    due: list[Event] = async_capture_events(hass, EVENT_TASK_DUE)
+    early = await create(
+        hass, name="Mow lawn", schedule_type="one_off", due_date="2026-01-16", due_time="08:30"
+    )
+    done_first = await create(
+        hass, name="Water plants", schedule_type="one_off", due_date="2026-01-16", due_time="18:00"
+    )
+    assert manager.get_task(early["id"]).due_time == time(8, 30)
+
+    await tick(hass, freezer, "2026-01-16 00:00:05+00:00")
+    await tick(hass, freezer, "2026-01-16 08:29:00+00:00")
+    assert not due
+    await tick(hass, freezer, "2026-01-16 08:30:01+00:00")
+    assert [e.data["name"] for e in due] == ["Mow lawn"]
+    assert due[0].data["due_time"] == "08:30"
+
+    # Done before its time: no event.
+    manager.async_complete(done_first["id"])
+    await tick(hass, freezer, "2026-01-16 18:00:01+00:00")
+    assert [e.data["name"] for e in due] == ["Mow lawn"]
+
+
+async def test_task_created_due_today_after_its_time_fires_now(
+    hass: HomeAssistant, manager: TaskManager
+) -> None:
+    due: list[Event] = async_capture_events(hass, EVENT_TASK_DUE)
+    await create(hass, name="Now", schedule_type="one_off", due_date="2026-01-15", due_time="09:00")
+    await hass.async_block_till_done()
+    assert [e.data["name"] for e in due] == ["Now"]
 
 
 async def test_registry_removals_clear_references(
@@ -276,3 +318,23 @@ async def test_floating_task_from_last_done(hass: HomeAssistant, manager: TaskMa
             interval={"value": 1, "unit": "months"},
             last_completed="2026-02-01",
         )
+
+
+async def test_restart_before_the_task_time_still_fires(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    due: list[Event] = async_capture_events(hass, EVENT_TASK_DUE)
+    await create(
+        hass, name="Evening", schedule_type="one_off", due_date="2026-01-16", due_time="18:00"
+    )
+    await create(
+        hass, name="Morning", schedule_type="one_off", due_date="2026-01-16", due_time="07:00"
+    )
+    await tick(hass, freezer, "2026-01-16 08:00:00+00:00")
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await tick(hass, freezer, "2026-01-16 18:00:01+00:00")
+    # The morning event was due before the restart; it isn't repeated.
+    assert [e.data["name"] for e in due if e.data["name"] == "Evening"] == ["Evening"]
+    assert len([e for e in due if e.data["name"] == "Evening"]) == 1
