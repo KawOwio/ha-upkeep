@@ -9,7 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .frontend import async_register_panel, async_remove_panel
+from .frontend import async_register_panel, async_remove_card_resource, async_remove_panel
 from .manager import TaskManager
 from .services import async_setup_services
 from .websocket_api import async_setup_websocket_api
@@ -45,3 +45,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> b
         async_remove_panel(hass)
         await entry.runtime_data.async_unload()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: UpkeepConfigEntry) -> None:
+    """Clean up when Upkeep is deleted: drop the dashboard resource."""
+    await async_remove_card_resource(hass)

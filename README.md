@@ -3,8 +3,6 @@
 A custom Home Assistant integration for tracking recurring home maintenance,
 consumable replacements and service intervals.
 
-> Work in progress. The task engine, entities, service actions and the
-> **Upkeep** sidebar panel are in place; the dashboard card follows.
 
 ## Sidebar panel
 
@@ -45,6 +43,37 @@ folder and restart.
 ## Setup
 
 Go to **Settings → Devices & services → Add integration** and search for **Upkeep**.
+
+## Dashboard card
+
+Add the **Upkeep** card from the card picker, or in YAML:
+
+```yaml
+type: custom:upkeep-card
+title: Home maintenance
+group_by: none        # none, area, person, label or status
+show: [overdue, due, upcoming]
+# Optional filters
+areas: [kitchen]
+assignees: [person.alex]
+labels: [dog]
+mine_only: false      # only tasks assigned to whoever is viewing
+max_items: 8
+compact: false        # hide room, people and tag chips
+```
+
+Each row has a one-tap ✓ to mark it done; tapping the task opens it in the
+Upkeep panel. The card has a visual editor.
+
+The integration adds its script to your dashboard resources automatically. If
+your dashboards are in YAML mode, add it yourself:
+
+```yaml
+lovelace:
+  resources:
+    - url: /upkeep_static/upkeep.js
+      type: module
+```
 
 ## Entities
 
