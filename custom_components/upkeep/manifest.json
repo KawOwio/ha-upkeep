@@ -1,6 +1,9 @@
 {
   "domain": "upkeep",
   "name": "Upkeep",
+  "after_dependencies": [
+    "lovelace"
+  ],
   "codeowners": [
     "@KawOwio"
   ],

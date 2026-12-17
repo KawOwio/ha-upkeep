@@ -3,9 +3,13 @@
 from http import HTTPStatus
 
 from homeassistant.components.frontend import DATA_PANELS
+from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
+
+from custom_components.upkeep.const import DOMAIN
 
 
 async def test_panel_registered_and_removed(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -33,3 +37,28 @@ async def test_bundle_is_served(
     assert response.status == HTTPStatus.OK
     body = await response.text()
     assert "upkeep-panel" in body
+    assert "upkeep-card" in body
+
+
+async def test_card_resource_lifecycle(hass: HomeAssistant) -> None:
+    """The bundle is added as a dashboard resource, updated, and removed with the entry."""
+    assert await async_setup_component(hass, "lovelace", {})
+    resources = hass.data[LOVELACE_DATA].resources
+    await resources.async_load()
+    resources.loaded = True
+    old = await resources.async_create_item(
+        {"res_type": "module", "url": "/upkeep_static/upkeep.js?v=0.0.1"}
+    )
+    other = await resources.async_create_item({"res_type": "module", "url": "/local/other.js"})
+
+    entry = MockConfigEntry(domain=DOMAIN, title="Upkeep", data={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    urls = {item["id"]: item["url"] for item in resources.async_items()}
+    assert urls == {old["id"]: "/upkeep_static/upkeep.js?v=0.1.0", other["id"]: "/local/other.js"}
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [item["url"] for item in resources.async_items()] == ["/local/other.js"]

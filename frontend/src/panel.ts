@@ -98,6 +98,15 @@ export class UpkeepPanel extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has("hass") && this.hass && !this._unsub) this._subscribe();
+    if (changed.has("route") || changed.has("_tasks")) this._openFromUrl();
+  }
+
+  /** The dashboard card links to /upkeep?task=<id>; open that task's dialog. */
+  private _openFromUrl() {
+    const taskId = new URLSearchParams(location.search).get("task");
+    if (!taskId || !this._tasks?.some((t) => t.id === taskId)) return;
+    this._dialogTask = taskId;
+    history.replaceState(history.state, "", location.pathname);
   }
 
   private _subscribe() {
