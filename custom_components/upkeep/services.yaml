@@ -78,6 +78,9 @@ create_task:
     due_date:
       selector:
         date:
+    last_completed:
+      selector:
+        date:
     warn_days:
       selector:
         number:
@@ -138,6 +141,9 @@ update_task:
       selector:
         date:
     due_date:
+      selector:
+        date:
+    last_completed:
       selector:
         date:
     warn_days:

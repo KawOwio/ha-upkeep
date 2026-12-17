@@ -19,6 +19,7 @@ from .const import (
     ATTR_INTERVAL_UNIT,
     ATTR_INTERVAL_VALUE,
     ATTR_LABELS,
+    ATTR_LAST_COMPLETED,
     ATTR_NAME,
     ATTR_SCHEDULE_TYPE,
     ATTR_START_DATE,
@@ -65,6 +66,8 @@ TASK_FIELDS: dict[vol.Marker, Any] = {
     vol.Optional(ATTR_INTERVAL): vol.Any(None, INTERVAL_SCHEMA),
     vol.Optional(ATTR_START_DATE): vol.Any(None, cv.date),
     vol.Optional(ATTR_DUE_DATE): vol.Any(None, cv.date),
+    # When it was last done, for tasks that were done before being added.
+    vol.Optional(ATTR_LAST_COMPLETED): vol.Any(None, cv.date),
     vol.Optional(ATTR_WARN_DAYS): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
     vol.Optional(ATTR_CATCH_UP): cv.boolean,
     vol.Optional(ATTR_AREA_ID): _optional_str,
