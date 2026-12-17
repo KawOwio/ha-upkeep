@@ -4,20 +4,20 @@ import { completeTask } from "./api.ts";
 import { dateFormat } from "./dates.ts";
 import { sharedStyles } from "./styles.ts";
 import type { HomeAssistant, Label, Task } from "./types.ts";
-import { formatDue, personName, type GroupBy } from "./util.ts";
+import { currentPerson, formatDue, formatInterval, personName, type GroupBy } from "./util.ts";
 
-const STATUS_ICON: Record<string, string> = {
-  overdue: "mdi:alert-circle",
-  due: "mdi:clock-alert-outline",
-};
-
-/** One task: icon, name, where/who/tags, due text and a Done button. */
+/**
+ * One task: its icon tinted by status, the name, one grey line with where,
+ * who, tags and schedule, the due text and a Done button.
+ */
 export class UpkeepTaskRow extends LitElement {
   static properties = {
     hass: { attribute: false },
     task: { attribute: false },
     labels: { attribute: false },
     compact: { type: Boolean },
+    emphasis: { type: Boolean },
+    hideDue: { type: Boolean, attribute: "hide-due" },
     groupBy: { attribute: false },
     groupKey: { attribute: false },
     _busy: { state: true },
@@ -27,7 +27,11 @@ export class UpkeepTaskRow extends LitElement {
   task!: Task;
   labels: Map<string, Label> = new Map();
   compact = false;
-  /** The grouping this row is shown under: the group's own room, person or tag is not repeated as a chip. */
+  /** Needs doing now: a filled Done button instead of a check icon. */
+  emphasis = false;
+  /** The section already says when it's due (e.g. a day heading). */
+  hideDue = false;
+  /** The grouping this row is shown under: the group's own room, person or tag is not repeated. */
   groupBy?: GroupBy;
   groupKey?: string;
   private _busy = false;
@@ -46,53 +50,60 @@ export class UpkeepTaskRow extends LitElement {
     ev.stopPropagation();
     this._busy = true;
     try {
-      await completeTask(this.hass, this.task.id);
+      const me = currentPerson(this.hass);
+      await completeTask(this.hass, this.task.id, me ? { completed_by: me } : {});
     } finally {
       this._busy = false;
     }
   }
 
+  private _details(): string {
+    const task = this.task;
+    const hidden = (by: GroupBy, id: string) =>
+      this.groupBy === by && (by === "area" || this.groupKey === id);
+    const parts: string[] = [];
+    if (task.area_id && !hidden("area", task.area_id)) {
+      const area = this.hass.areas?.[task.area_id]?.name;
+      if (area) parts.push(area);
+    }
+    for (const p of task.assignees) {
+      const name = !hidden("person", p) && personName(this.hass, p);
+      if (name) parts.push(name);
+    }
+    for (const id of task.labels) {
+      const label = !hidden("label", id) && this.labels.get(id);
+      if (label) parts.push(label.name);
+    }
+    const every = formatInterval(task.interval);
+    if (every) parts.push(every.toLowerCase());
+    return parts.join(" · ");
+  }
+
   render() {
     const task = this.task;
-    const hidden = (by: GroupBy, id: string) => this.groupBy === by && (by === "area" || this.groupKey === id);
-    const area =
-      task.area_id && !hidden("area", task.area_id) ? this.hass.areas?.[task.area_id]?.name : undefined;
-    const people = task.assignees
-      .filter((p) => !hidden("person", p))
-      .map((p) => personName(this.hass, p))
-      .filter(Boolean);
-    const tags = task.labels
-      .filter((id) => !hidden("label", id))
-      .map((id) => this.labels.get(id))
-      .filter((l): l is Label => !!l);
     const canComplete = task.status !== "done" && !task.archived;
+    const details = this.compact ? "" : this._details();
+    let due = formatDue(task, dateFormat(this.hass.locale));
+    if (task.due_time && (task.status === "due" || task.days_until_due === 1)) due += ` ${task.due_time}`;
     return html`
       <div class="row s-${task.status}" @click=${this._open} role="button" tabindex="0"
         @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this._open()}>
-        <div class="icon s-${task.status}">
-          <ha-icon .icon=${STATUS_ICON[task.status] ?? task.icon ?? "mdi:wrench"}></ha-icon>
+        <div class="bubble s-${task.status}">
+          <ha-icon .icon=${task.icon ?? "mdi:wrench"}></ha-icon>
         </div>
         <div class="main">
           <div class="name">${task.name}</div>
-          ${this.compact
-            ? nothing
-            : html`<div class="meta">
-                ${area ? html`<span class="chip"><ha-icon icon="mdi:sofa-outline"></ha-icon>${area}</span>` : nothing}
-                ${people.map((p) => html`<span class="chip"><ha-icon icon="mdi:account"></ha-icon>${p}</span>`)}
-                ${tags.map(
-                  (t) => html`<span class="chip tag" style=${t.color ? `--tag-color: ${cssColor(t.color)}` : ""}
-                    >${t.icon ? html`<ha-icon .icon=${t.icon}></ha-icon>` : nothing}${t.name}</span
-                  >`,
-                )}
-              </div>`}
+          ${details ? html`<div class="meta">${details}</div>` : nothing}
+          ${this.hideDue ? nothing : html`<div class="due-under s-${task.status}">${due}</div>`}
         </div>
-        <div class="due-text s-${task.status}">${formatDue(task, dateFormat(this.hass.locale))}</div>
+        ${this.hideDue ? nothing : html`<div class="due s-${task.status}">${due}</div>`}
         ${canComplete
-          ? html`<button class="icon-btn complete" title="Mark done" aria-label="Mark ${task.name} done"
-              ?disabled=${this._busy} @click=${this._done}>
-              <ha-icon icon="mdi:check"></ha-icon>
-            </button>`
-          : html`<span class="spacer"></span>`}
+          ? this.emphasis
+            ? html`<button class="done" ?disabled=${this._busy} aria-label="Mark ${task.name} done"
+                @click=${this._done}><ha-icon icon="mdi:check"></ha-icon><span>Done</span></button>`
+            : html`<button class="check" title="Mark done" aria-label="Mark ${task.name} done"
+                ?disabled=${this._busy} @click=${this._done}><ha-icon icon="mdi:check"></ha-icon></button>`
+          : nothing}
       </div>
     `;
   }
@@ -100,58 +111,138 @@ export class UpkeepTaskRow extends LitElement {
   static styles = [
     sharedStyles,
     css`
+      :host {
+        display: block;
+        container-type: inline-size;
+      }
+      .due-under {
+        display: none;
+        font-size: 13px;
+        margin-top: 2px;
+        color: var(--secondary-text-color);
+      }
+      .due-under.s-overdue,
+      .due-under.s-due {
+        color: var(--tint);
+        font-weight: 500;
+      }
       .row {
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 8px 8px 8px 16px;
+        gap: 14px;
+        padding: 10px 16px;
         cursor: pointer;
         min-height: 48px;
       }
       .row:hover {
         background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
       }
-      .icon {
-        color: var(--state-icon-color, var(--paper-item-icon-color, #44739e));
+      .bubble {
+        --tint: var(--upkeep-ok);
         flex: none;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--tint);
+        background: color-mix(in srgb, var(--tint) 14%, transparent);
+        --mdc-icon-size: 20px;
       }
-      .icon.s-overdue {
-        color: var(--upkeep-overdue);
+      .s-overdue {
+        --tint: var(--upkeep-overdue);
       }
-      .icon.s-due {
-        color: var(--upkeep-due);
+      .s-due {
+        --tint: var(--upkeep-due);
+      }
+      .s-upcoming {
+        --tint: var(--upkeep-upcoming);
+      }
+      .s-snoozed,
+      .s-done {
+        --tint: var(--upkeep-muted);
       }
       .main {
         flex: 1;
         min-width: 0;
       }
-      .name {
+      .name,
+      .meta {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--secondary-text-color);
+        margin-top: 2px;
       }
       .row.s-done .name {
         text-decoration: line-through;
         color: var(--secondary-text-color);
       }
-      .meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        margin-top: 4px;
-      }
-      .meta ha-icon {
-        --mdc-icon-size: 14px;
-      }
-      .tag {
-        background: color-mix(in srgb, var(--tag-color, var(--secondary-background-color)) 25%, transparent);
-      }
-      .complete {
-        color: var(--primary-color);
-      }
-      .spacer {
-        width: 40px;
+      .due {
         flex: none;
+        font-size: 13px;
+        color: var(--secondary-text-color);
+        white-space: nowrap;
+      }
+      .due.s-overdue,
+      .due.s-due {
+        --tint: var(--upkeep-overdue);
+        color: var(--tint);
+        font-weight: 500;
+        padding: 3px 10px;
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--tint) 12%, transparent);
+      }
+      .due.s-due {
+        --tint: var(--upkeep-due);
+      }
+      .done {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border: none;
+        border-radius: 18px;
+        padding: 6px 14px 6px 10px;
+        background: var(--primary-color);
+        color: var(--text-primary-color, #fff);
+        font-weight: 500;
+        --mdc-icon-size: 18px;
+      }
+      .check {
+        flex: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid var(--divider-color, #ddd);
+        background: none;
+        color: var(--primary-color);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        --mdc-icon-size: 18px;
+      }
+      .check:hover {
+        background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+      }
+      /* Narrow rows (phones, small cards): due text moves under the name. */
+      @container (max-width: 480px) {
+        .row > .due {
+          display: none;
+        }
+        .due-under {
+          display: block;
+        }
+        .done span {
+          display: none;
+        }
+        .done {
+          padding: 6px 8px;
+        }
       }
     `,
   ];

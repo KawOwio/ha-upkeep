@@ -3,7 +3,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { fetchLabels, subscribeTasks } from "./api.ts";
 import { sharedStyles } from "./styles.ts";
 import type { HomeAssistant, Label, Task, TaskStatus } from "./types.ts";
-import { type GroupBy, currentPerson, groupTasks, personName } from "./util.ts";
+import { type GroupBy, currentPerson, groupTasks, overview, personName } from "./util.ts";
 
 export interface UpkeepCardConfig {
   type: string;
@@ -16,6 +16,7 @@ export interface UpkeepCardConfig {
   mine_only?: boolean;
   max_items?: number;
   compact?: boolean;
+  show_counts?: boolean;
 }
 
 const DEFAULT_SHOW: TaskStatus[] = ["overdue", "due", "upcoming"];
@@ -37,6 +38,7 @@ const LABELS: Record<string, string> = {
   mine_only: "Only tasks assigned to the viewer",
   max_items: "Maximum tasks",
   compact: "Compact rows (hide room, people and tags)",
+  show_counts: "Show counts (overdue, today, next 7 days)",
 };
 
 export function navigate(path: string) {
@@ -96,7 +98,14 @@ export class UpkeepCard extends LitElement {
             { name: "mine_only", selector: { boolean: {} } },
           ],
         },
-        { name: "compact", selector: { boolean: {} } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "show_counts", selector: { boolean: {} } },
+            { name: "compact", selector: { boolean: {} } },
+          ],
+        },
       ],
       computeLabel: (schema: { name: string }) => LABELS[schema.name] ?? schema.name,
       assertConfig: (config: UpkeepCardConfig) => validate(config),
@@ -146,15 +155,14 @@ export class UpkeepCard extends LitElement {
     });
   }
 
-  private _filtered(): Task[] {
+  /** Tasks matching the card's room, people and tag filters, whatever their status. */
+  private _scoped(): Task[] {
     const c = this._config;
     if (!c || !this._tasks) return [];
-    const show = c.show?.length ? c.show : DEFAULT_SHOW;
     const me = c.mine_only && this.hass ? currentPerson(this.hass) : undefined;
     return this._tasks.filter(
       (t) =>
         !t.archived &&
-        show.includes(t.status) &&
         (!c.areas?.length || (t.area_id !== null && c.areas.includes(t.area_id))) &&
         (!c.assignees?.length || t.assignees.some((a) => c.assignees!.includes(a))) &&
         (!c.labels?.length || t.labels.some((l) => c.labels!.includes(l))) &&
@@ -162,11 +170,18 @@ export class UpkeepCard extends LitElement {
     );
   }
 
+  private _filtered(): Task[] {
+    const show = this._config?.show?.length ? this._config.show : DEFAULT_SHOW;
+    return this._scoped().filter((t) => show.includes(t.status));
+  }
+
   render() {
     if (!this._config || !this.hass) return nothing;
     const title = this._config.title;
     const tasks = this._filtered();
     const overdue = tasks.filter((t) => t.status === "overdue").length;
+    const showCounts = this._config.show_counts ?? true;
+    const counts = overview(this._scoped()).counts;
     const groups = groupTasks(tasks, this._config.group_by ?? "none", {
       areaName: (id) => this.hass.areas?.[id]?.name,
       personName: (id) => personName(this.hass, id),
@@ -187,7 +202,20 @@ export class UpkeepCard extends LitElement {
       ${title
         ? html`<div class="card-header">
             <span>${title}</span>
-            ${overdue ? html`<span class="badge">${overdue} overdue</span>` : nothing}
+            ${overdue && !showCounts ? html`<span class="badge">${overdue} overdue</span>` : nothing}
+          </div>`
+        : nothing}
+      ${showCounts && this._tasks
+        ? html`<div class="counts ${title ? "" : "no-title"}">
+            ${[
+              { n: counts.overdue, label: "Overdue", cls: "overdue" },
+              { n: counts.due, label: "Today", cls: "due" },
+              { n: counts.soon, label: "Next 7 days", cls: "soon" },
+            ].map(
+              (c) => html`<div class="count c-${c.cls} ${c.n ? "" : "zero"}">
+                <span class="n">${c.n}</span><span class="l">${c.label}</span>
+              </div>`,
+            )}
           </div>`
         : nothing}
       <div class="body ${title ? "" : "no-title"}">
@@ -201,7 +229,7 @@ export class UpkeepCard extends LitElement {
                   (g) => html`${showGroupTitles ? html`<div class="group">${g.title}</div>` : nothing}
                     ${g.tasks.map(
                       (t) => html`<upkeep-task-row .hass=${this.hass} .task=${t} .labels=${this._labels}
-                        ?compact=${this._config.compact} .groupBy=${this._config.group_by} .groupKey=${g.key}
+                        ?compact=${this._config.compact} ?emphasis=${t.status === "overdue" || t.status === "due"} .groupBy=${this._config.group_by} .groupKey=${g.key}
                         @upkeep-open-task=${() => navigate(`/upkeep?task=${t.id}`)}></upkeep-task-row>`,
                     )}`,
                 )}
@@ -241,6 +269,42 @@ export class UpkeepCard extends LitElement {
       }
       .body {
         flex: 1;
+      }
+      .counts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 8px 16px 4px;
+      }
+      .counts.no-title {
+        padding-top: 16px;
+      }
+      .count {
+        --tint: var(--upkeep-upcoming);
+        border-radius: 12px;
+        padding: 8px 12px;
+        background: color-mix(in srgb, var(--tint) 10%, transparent);
+      }
+      .count.zero {
+        --tint: var(--secondary-text-color);
+        opacity: 0.7;
+      }
+      .c-overdue:not(.zero) {
+        --tint: var(--upkeep-overdue);
+      }
+      .c-due:not(.zero) {
+        --tint: var(--upkeep-due);
+      }
+      .count .n {
+        display: block;
+        font-size: 22px;
+        font-weight: 500;
+        line-height: 1.2;
+        color: var(--tint);
+      }
+      .count .l {
+        font-size: 12px;
+        color: var(--secondary-text-color);
       }
       .body.no-title {
         padding-top: 8px;

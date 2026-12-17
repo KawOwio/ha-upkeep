@@ -4,10 +4,12 @@ import { test } from "node:test";
 import type { Task } from "../src/types.ts";
 import {
   addInterval,
+  byDueDate,
   formatDue,
   formatEvery,
   formatInterval,
   groupTasks,
+  overview,
   projectDueDates,
 } from "../src/util.ts";
 
@@ -114,4 +116,31 @@ test("projectDueDates always includes next_due even off the anchor grid", () => 
 test("formatEvery uses the singular for 1", () => {
   assert.equal(formatEvery(1, "weeks"), "week");
   assert.equal(formatEvery(3, "months"), "3 months");
+});
+
+test("overview splits tasks into attention, next 7 days and later", () => {
+  const today = "2026-12-17";
+  const tasks = [
+    task({ id: "a", name: "Overdue", status: "overdue", next_due: "2026-12-10" }),
+    task({ id: "b", name: "Today", status: "due", next_due: today }),
+    task({ id: "c", name: "Tomorrow", status: "upcoming", next_due: "2026-12-18" }),
+    task({ id: "d", name: "In a week", status: "ok", next_due: "2026-12-24" }),
+    task({ id: "e", name: "Later", status: "ok", next_due: "2027-03-01" }),
+    task({ id: "f", name: "Snoozed", status: "snoozed", next_due: "2026-12-18", snoozed_until: "2026-12-20" }),
+    task({ id: "g", name: "Archived", status: "ok", next_due: "2026-12-18", archived: true }),
+  ];
+  const o = overview(tasks, today);
+  assert.deepEqual(o.attention.map((t) => t.id), ["a", "b"]);
+  assert.deepEqual(o.soon.map((t) => t.id), ["c", "d"]);
+  assert.deepEqual(o.later.map((t) => t.id), ["f", "e"]);
+  assert.deepEqual(o.counts, { overdue: 1, due: 1, soon: 2, later: 2 });
+});
+
+test("byDueDate groups consecutive tasks by date", () => {
+  const groups = byDueDate([
+    task({ id: "a", next_due: "2026-12-18" }),
+    task({ id: "b", next_due: "2026-12-18" }),
+    task({ id: "c", next_due: "2026-12-19" }),
+  ]);
+  assert.deepEqual(groups.map((g) => [g.date, g.tasks.length]), [["2026-12-18", 2], ["2026-12-19", 1]]);
 });

@@ -3,18 +3,23 @@ import { LitElement, css, html, nothing } from "lit";
 import { fetchLabels, fetchVersion, subscribeTasks } from "./api.ts";
 import { sharedStyles } from "./styles.ts";
 import type { HomeAssistant, Label, Task } from "./types.ts";
+import { dateFormat } from "./dates.ts";
 import {
   type GroupBy,
   addDaysIso,
+  byDueDate,
   currentPerson,
+  dayHeading,
   groupTasks,
+  overview,
   personName,
   projectDueDates,
   todayIso,
 } from "./util.ts";
 import { VERSION } from "./version.ts";
 
-type View = "list" | "calendar";
+type View = "overview" | "list" | "calendar";
+type Focus = "overdue" | "due" | "soon" | "later";
 type Show = "active" | "all" | "archived";
 
 const GROUP_OPTIONS: { value: GroupBy; label: string }[] = [
@@ -41,6 +46,10 @@ export class UpkeepPanel extends LitElement {
     _show: { state: true },
     _search: { state: true },
     _view: { state: true },
+    _area: { state: true },
+    _tag: { state: true },
+    _focus: { state: true },
+    _laterAll: { state: true },
     _month: { state: true },
     _dialogTask: { state: true },
     _creating: { state: true },
@@ -58,7 +67,11 @@ export class UpkeepPanel extends LitElement {
   private _mine = false;
   private _show: Show = "active";
   private _search = "";
-  private _view: View = "list";
+  private _view: View = "overview";
+  private _area = "";
+  private _tag = "";
+  private _focus?: Focus;
+  private _laterAll = false;
   private _month = todayIso().slice(0, 7);
   private _dialogTask?: string;
   private _creating = false;
@@ -72,7 +85,7 @@ export class UpkeepPanel extends LitElement {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       if (GROUP_OPTIONS.some((o) => o.value === saved.groupBy)) this._groupBy = saved.groupBy;
       this._mine = !!saved.mine;
-      if (saved.view === "calendar") this._view = "calendar";
+      if (["overview", "list", "calendar"].includes(saved.view)) this._view = saved.view;
     } catch {
       // Ignore unreadable settings.
     }
@@ -144,6 +157,8 @@ export class UpkeepPanel extends LitElement {
       if (this._show === "archived" && !t.archived) return false;
       if (this._mine && me && !t.assignees.includes(me)) return false;
       if (search && !t.name.toLowerCase().includes(search)) return false;
+      if (this._area && t.area_id !== this._area) return false;
+      if (this._tag && !t.labels.includes(this._tag)) return false;
       return true;
     });
   }
@@ -157,10 +172,17 @@ export class UpkeepPanel extends LitElement {
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Upkeep</div>
         <div class="views" role="tablist">
-          <button role="tab" aria-selected=${this._view === "list"} class=${this._view === "list" ? "active" : ""}
-            @click=${() => { this._view = "list"; this._saveSettings(); }}>List</button>
-          <button role="tab" aria-selected=${this._view === "calendar"} class=${this._view === "calendar" ? "active" : ""}
-            @click=${() => { this._view = "calendar"; this._saveSettings(); }}>Calendar</button>
+          ${(
+            [
+              ["overview", "Overview"],
+              ["list", "All tasks"],
+              ["calendar", "Calendar"],
+            ] as [View, string][]
+          ).map(
+            ([view, label]) => html`<button role="tab" aria-selected=${this._view === view}
+              class=${this._view === view ? "active" : ""}
+              @click=${() => { this._view = view; this._saveSettings(); }}>${label}</button>`,
+          )}
         </div>
       </div>
       ${this._stale
@@ -169,6 +191,29 @@ export class UpkeepPanel extends LitElement {
       <div class="toolbar">
         <input class="search" type="search" placeholder="Search tasks" .value=${this._search}
           @input=${(e: InputEvent) => (this._search = (e.target as HTMLInputElement).value)} />
+        ${me
+          ? html`<div class="pills" role="radiogroup" aria-label="Whose tasks">
+              ${[false, true].map(
+                (mine) => html`<button role="radio" aria-checked=${this._mine === mine}
+                  class="pill ${this._mine === mine ? "on" : ""}"
+                  @click=${() => { this._mine = mine; this._saveSettings(); }}>${mine ? "Only mine" : "Everyone"}</button>`,
+              )}
+            </div>`
+          : nothing}
+        ${this._renderFilterSelect("Room", this._area, (v) => (this._area = v), [
+          ["", "All rooms"],
+          ...Object.values(this.hass.areas ?? {})
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((a) => [a.area_id, a.name] as [string, string]),
+        ])}
+        ${this._labels.size
+          ? this._renderFilterSelect("Tag", this._tag, (v) => (this._tag = v), [
+              ["", "All tags"],
+              ...[...this._labels.values()]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((l) => [l.label_id, l.name] as [string, string]),
+            ])
+          : nothing}
         ${this._view === "list"
           ? html`<label>Group by
               <select @change=${(e: Event) => { this._groupBy = (e.target as HTMLSelectElement).value as GroupBy; this._saveSettings(); }}>
@@ -183,20 +228,17 @@ export class UpkeepPanel extends LitElement {
               </select>
             </label>`
           : nothing}
-        ${me
-          ? html`<label class="check"><input type="checkbox" .checked=${this._mine}
-              @change=${(e: Event) => { this._mine = (e.target as HTMLInputElement).checked; this._saveSettings(); }} />
-              My tasks</label>`
-          : nothing}
       </div>
       <div class="content">
         ${this._error
           ? html`<p class="empty error">${this._error}</p>`
           : this._tasks === undefined
             ? html`<p class="empty">Loading…</p>`
-            : this._view === "list"
-              ? this._renderList(isAdmin)
-              : this._renderCalendar()}
+            : this._view === "overview"
+              ? this._renderOverview(isAdmin)
+              : this._view === "list"
+                ? this._renderList(isAdmin)
+                : this._renderCalendar()}
       </div>
       ${isAdmin
         ? html`<button class="fab" @click=${() => (this._creating = true)} aria-label="Add task">
@@ -204,6 +246,98 @@ export class UpkeepPanel extends LitElement {
           </button>`
         : nothing}
       ${this._renderDialog(isAdmin)}
+    `;
+  }
+
+  private _renderFilterSelect(
+    label: string,
+    value: string,
+    set: (v: string) => void,
+    options: [string, string][],
+  ) {
+    return html`<label class="pill select ${value ? "on" : ""}">
+      <span class="sr">${label}</span>
+      <select aria-label=${label} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>
+        ${options.map(([v, l]) => html`<option value=${v} ?selected=${v === value}>${l}</option>`)}
+      </select>
+    </label>`;
+  }
+
+  private _row(task: Task, opts: { emphasis?: boolean; hideDue?: boolean } = {}) {
+    return html`<upkeep-task-row .hass=${this.hass} .task=${task} .labels=${this._labels}
+      ?emphasis=${opts.emphasis} ?hide-due=${opts.hideDue}
+      @upkeep-open-task=${(e: CustomEvent) => (this._dialogTask = e.detail.taskId)}></upkeep-task-row>`;
+  }
+
+  private _renderOverview(isAdmin: boolean) {
+    if (!this._tasks!.length) return this._renderList(isAdmin);
+    const today = todayIso();
+    const fmt = dateFormat(this.hass.locale);
+    const o = overview(this._visible, today);
+    const focus = this._focus;
+    const tiles: { key: Focus; n: number; label: string; icon: string }[] = [
+      { key: "overdue", n: o.counts.overdue, label: "Overdue", icon: "mdi:alert-circle-outline" },
+      { key: "due", n: o.counts.due, label: "Due today", icon: "mdi:clock-outline" },
+      { key: "soon", n: o.counts.soon, label: "Next 7 days", icon: "mdi:calendar-week" },
+      { key: "later", n: o.counts.later, label: "On track", icon: "mdi:check-circle-outline" },
+    ];
+    const attention = focus === "overdue" || focus === "due"
+      ? o.attention.filter((t) => t.status === focus)
+      : o.attention;
+    const show = (section: "attention" | "soon" | "later") =>
+      !focus ||
+      (section === "attention" && (focus === "overdue" || focus === "due")) ||
+      (section === "soon" && focus === "soon") ||
+      (section === "later" && focus === "later");
+    const laterShown = this._laterAll || focus === "later" ? o.later : o.later.slice(0, 5);
+    return html`
+      <div class="tiles">
+        ${tiles.map(
+          (t) => html`<button class="tile t-${t.key} ${focus === t.key ? "on" : ""}" aria-pressed=${focus === t.key}
+            @click=${() => (this._focus = focus === t.key ? undefined : t.key)}>
+            <span class="tile-icon"><ha-icon .icon=${t.icon}></ha-icon></span>
+            <span><span class="tile-n">${t.n}</span><span class="tile-label">${t.label}</span></span>
+          </button>`,
+        )}
+      </div>
+      ${show("attention")
+        ? html`<section>
+            <h2><span class="dot t-overdue"></span>Needs attention <span class="count">${attention.length}</span></h2>
+            ${attention.length
+              ? html`<ha-card class="list">${attention.map((t) => this._row(t, { emphasis: true }))}</ha-card>`
+              : html`<ha-card class="list"><p class="all-done"><ha-icon icon="mdi:party-popper"></ha-icon> Nothing needs doing right now.</p></ha-card>`}
+          </section>`
+        : nothing}
+      <div class="columns ${focus ? "single" : ""}">
+        ${show("soon")
+          ? html`<section>
+              <h2><span class="dot t-soon"></span>Coming up <span class="count">${o.soon.length}</span></h2>
+              <ha-card class="list">
+                ${o.soon.length
+                  ? byDueDate(o.soon).map(
+                      (day) => html`<div class="day-head">${dayHeading(day.date, fmt, today)}</div>
+                        ${day.tasks.map((t) => this._row(t, { hideDue: true }))}`,
+                    )
+                  : html`<p class="all-done">Nothing in the next 7 days.</p>`}
+              </ha-card>
+            </section>`
+          : nothing}
+        ${show("later")
+          ? html`<section>
+              <h2><span class="dot t-later"></span>Later <span class="count">${o.later.length}</span></h2>
+              <ha-card class="list">
+                ${o.later.length
+                  ? laterShown.map((t) => this._row(t))
+                  : html`<p class="all-done">Nothing else planned.</p>`}
+                ${laterShown.length < o.later.length
+                  ? html`<button class="show-all" @click=${() => (this._laterAll = true)}>
+                      Show all ${o.later.length}<ha-icon icon="mdi:chevron-down"></ha-icon>
+                    </button>`
+                  : nothing}
+              </ha-card>
+            </section>`
+          : nothing}
+      </div>
     `;
   }
 
@@ -316,6 +450,10 @@ export class UpkeepPanel extends LitElement {
         font-size: 20px;
         margin-left: 12px;
       }
+      .views {
+        display: flex;
+        white-space: nowrap;
+      }
       .views button {
         border: none;
         background: none;
@@ -342,7 +480,7 @@ export class UpkeepPanel extends LitElement {
         flex-wrap: wrap;
         align-items: center;
         gap: 12px 20px;
-        max-width: 960px;
+        max-width: 1100px;
         margin: 16px auto 0;
         padding: 0 16px;
       }
@@ -369,7 +507,7 @@ export class UpkeepPanel extends LitElement {
         margin: 0;
       }
       .content {
-        max-width: 960px;
+        max-width: 1100px;
         margin: 0 auto;
         padding: 16px 16px 96px;
       }
@@ -420,6 +558,161 @@ export class UpkeepPanel extends LitElement {
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
         font-weight: 500;
         z-index: 5;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      .tile {
+        --tint: var(--upkeep-ok);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        text-align: left;
+        border-radius: var(--ha-card-border-radius, 12px);
+        border: 1px solid var(--divider-color, #e0e0e0);
+        background: var(--card-background-color, #fff);
+        color: var(--primary-text-color);
+      }
+      .tile.on {
+        border: 2px solid var(--tint);
+        padding: 13px 15px;
+      }
+      .tile-icon {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--tint);
+        background: color-mix(in srgb, var(--tint) 14%, transparent);
+      }
+      .tile-n {
+        display: block;
+        font-size: 28px;
+        line-height: 1.1;
+        font-weight: 500;
+      }
+      .tile-label {
+        display: block;
+        font-size: 13px;
+        color: var(--secondary-text-color);
+      }
+      .t-overdue {
+        --tint: var(--upkeep-overdue);
+      }
+      .t-due {
+        --tint: var(--upkeep-due);
+      }
+      .t-soon {
+        --tint: var(--upkeep-upcoming);
+      }
+      .t-later {
+        --tint: var(--upkeep-ok);
+      }
+      .tile.t-overdue .tile-n {
+        color: var(--tint);
+      }
+      .tile.t-due .tile-n {
+        color: var(--tint);
+      }
+      section h2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--secondary-text-color);
+        margin: 20px 4px 10px;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--tint);
+      }
+      .list upkeep-task-row + upkeep-task-row,
+      .list .day-head + upkeep-task-row {
+        border-top: 1px solid var(--divider-color, #e0e0e0);
+      }
+      .day-head {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--secondary-text-color);
+        padding: 12px 16px 4px;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 20px;
+      }
+      .columns.single {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .columns ha-card {
+        margin-bottom: 0;
+      }
+      .all-done {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 16px;
+        color: var(--secondary-text-color);
+      }
+      .show-all {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+        border: none;
+        border-top: 1px solid var(--divider-color, #e0e0e0);
+        background: none;
+        color: var(--primary-color);
+        padding: 12px 16px;
+        text-align: left;
+      }
+      .pills {
+        display: flex;
+        gap: 6px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--divider-color, #e0e0e0);
+        border-radius: 16px;
+        padding: 5px 12px;
+        font-size: 14px;
+        background: var(--card-background-color, #fff);
+        color: var(--primary-text-color);
+      }
+      .pill.on {
+        border-color: color-mix(in srgb, var(--primary-color) 45%, transparent);
+        background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        color: var(--primary-color);
+        font-weight: 500;
+      }
+      .toolbar .pill.select select {
+        border: none;
+        background: none;
+        padding: 0;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
       }
       .cal-head {
         display: flex;
@@ -505,6 +798,24 @@ export class UpkeepPanel extends LitElement {
         font-size: 12px;
         padding: 8px 16px;
         margin: 0;
+      }
+      @media (max-width: 500px) {
+        .title {
+          font-size: 18px;
+          margin-left: 4px;
+        }
+        .views button {
+          padding: 8px 6px;
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 760px) {
+        .tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .columns {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       @media (max-width: 600px) {
         .day {
