@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { completeTask } from "./api.ts";
+import { dateFormat } from "./dates.ts";
 import { sharedStyles } from "./styles.ts";
 import type { HomeAssistant, Label, Task } from "./types.ts";
 import { formatDue, personName } from "./util.ts";
@@ -74,7 +75,7 @@ export class UpkeepTaskRow extends LitElement {
                 )}
               </div>`}
         </div>
-        <div class="due-text s-${task.status}">${formatDue(task, this.hass.locale?.language)}</div>
+        <div class="due-text s-${task.status}">${formatDue(task, dateFormat(this.hass.locale))}</div>
         ${canComplete
           ? html`<button class="icon-btn complete" title="Mark done" aria-label="Mark ${task.name} done"
               ?disabled=${this._busy} @click=${this._done}>

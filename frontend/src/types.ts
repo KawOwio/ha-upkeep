@@ -65,7 +65,7 @@ export type TaskInput = Partial<
     | "device_id"
     | "assignees"
   >
-> & { labels?: string[] };
+> & { labels?: string[]; last_completed?: string | null };
 
 /** The parts of Home Assistant's frontend `hass` object that Upkeep uses. */
 export interface HomeAssistant {
@@ -80,5 +80,5 @@ export interface HomeAssistant {
   areas?: Record<string, { area_id: string; name: string; floor_id?: string | null; icon?: string | null }>;
   user?: { id: string; name: string; is_admin: boolean };
   language?: string;
-  locale?: { language: string };
+  locale?: { language: string; date_format?: string };
 }

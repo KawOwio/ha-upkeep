@@ -10,6 +10,7 @@ import {
   snoozeTask,
   updateTask,
 } from "./api.ts";
+import { type DateFormat, dateFormat, formatDateTime, formatShortDate } from "./dates.ts";
 import { sharedStyles } from "./styles.ts";
 import type {
   Completion,
@@ -23,7 +24,6 @@ import type {
 import {
   addDaysIso,
   currentPerson,
-  formatDate,
   formatDue,
   personName,
   scheduleSummary,
@@ -47,6 +47,9 @@ interface Draft {
   interval_value: number;
   interval_unit: IntervalUnit;
   start_date: string;
+  /** Floating tasks: anchor on when it was last done, or on when it is due. */
+  floating_from: "due" | "done";
+  last_done: string;
   due_date: string;
   warn_days: number;
   catch_up: boolean;
@@ -63,7 +66,12 @@ function draftFrom(task?: Task): Draft {
     schedule_type: task?.schedule_type ?? "floating",
     interval_value: task?.interval?.value ?? 1,
     interval_unit: task?.interval?.unit ?? "months",
-    start_date: task?.start_date ?? todayIso(),
+    start_date:
+      (task?.schedule_type === "floating" ? task.next_due : task?.start_date) ??
+      task?.start_date ??
+      todayIso(),
+    floating_from: task?.last_completed ? "done" : "due",
+    last_done: task?.last_completed ?? todayIso(),
     due_date: task?.due_date ?? "",
     warn_days: task?.warn_days ?? 7,
     catch_up: task?.catch_up ?? false,
@@ -149,16 +157,16 @@ export class UpkeepTaskDialog extends LitElement {
     this._draft = { ...this._draft, [key]: value };
   }
 
-  private _input(): TaskInput {
-    const d = this._draft;
+  private _input(d: Draft = this._draft): TaskInput {
     const recurring = d.schedule_type !== "one_off";
-    return {
+    const fromDone = d.schedule_type === "floating" && d.floating_from === "done";
+    const input: TaskInput = {
       name: d.name.trim(),
       description: d.description.trim() || null,
       icon: d.icon.trim() || null,
       schedule_type: d.schedule_type,
       interval: recurring ? { value: Number(d.interval_value), unit: d.interval_unit } : null,
-      start_date: recurring ? d.start_date || null : null,
+      start_date: recurring && !fromDone ? d.start_date || null : null,
       due_date: recurring ? null : d.due_date || null,
       warn_days: Number(d.warn_days),
       catch_up: d.schedule_type === "fixed" && d.catch_up,
@@ -166,6 +174,23 @@ export class UpkeepTaskDialog extends LitElement {
       assignees: d.assignees,
       labels: d.tags,
     };
+    if (d.schedule_type === "floating") {
+      // Exactly one of "last done" or "first/next due" anchors a floating task.
+      input.last_completed = fromDone ? d.last_done || null : null;
+      if (fromDone) delete input.start_date;
+    }
+    return input;
+  }
+
+  /** Only the fields that changed, so an edit never resets a schedule by accident. */
+  private _changes(): TaskInput {
+    const before = this._input(draftFrom(this.task)) as Record<string, unknown>;
+    const after = this._input() as Record<string, unknown>;
+    const changes: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(after)) {
+      if (JSON.stringify(value) !== JSON.stringify(before[key])) changes[key] = value;
+    }
+    return changes as TaskInput;
   }
 
   private async _save(ev: Event) {
@@ -175,13 +200,23 @@ export class UpkeepTaskDialog extends LitElement {
       return;
     }
     if (this._tagInput.trim()) this._addTag();
-    const input = this._input();
+    if (this._draft.schedule_type === "floating" && this._draft.floating_from === "done") {
+      if (!this._draft.last_done) {
+        this._error = "Enter when it was last done.";
+        return;
+      }
+      if (this._draft.last_done > todayIso()) {
+        this._error = "The last done date can't be in the future.";
+        return;
+      }
+    }
     await this._run(async () => {
       if (this.task) {
-        this.task = await updateTask(this.hass, this.task.id, input);
+        const changes = this._changes();
+        if (Object.keys(changes).length) this.task = await updateTask(this.hass, this.task.id, changes);
         this._mode = "view";
       } else {
-        await createTask(this.hass, input);
+        await createTask(this.hass, this._input());
         this._close();
       }
     });
@@ -211,8 +246,21 @@ export class UpkeepTaskDialog extends LitElement {
     `;
   }
 
+  private get _fmt(): DateFormat {
+    return dateFormat(this.hass.locale);
+  }
+
+  private _dateField(label: string, value: string, onChange: (v: string) => void) {
+    return html`<div class="field">
+      <span>${label}</span>
+      <upkeep-date-input .value=${value} .format=${this._fmt} label=${label}
+        @value-changed=${(e: CustomEvent) => onChange(e.detail.value)}></upkeep-date-input>
+    </div>`;
+  }
+
   private _renderView() {
     const task = this.task!;
+    const fmt = this._fmt;
     const area = task.area_id ? this.hass.areas?.[task.area_id]?.name : undefined;
     const me = currentPerson(this.hass);
     const live = !task.archived && task.status !== "done";
@@ -226,9 +274,9 @@ export class UpkeepTaskDialog extends LitElement {
       </header>
       <div class="content">
         <div class="facts">
-          <div><span class="muted">Due</span><span class="due-text s-${task.status}">${formatDue(task, this.hass.locale?.language)}${task.next_due && task.days_until_due !== null && Math.abs(task.days_until_due) < 14 ? html` <span class="muted">(${formatDate(task.next_due)})</span>` : nothing}</span></div>
+          <div><span class="muted">Due</span><span class="due-text s-${task.status}">${formatDue(task, fmt)}${task.next_due && task.days_until_due !== null && Math.abs(task.days_until_due) < 14 ? html` <span class="muted">(${formatShortDate(task.next_due, fmt)})</span>` : nothing}</span></div>
           <div><span class="muted">Schedule</span><span>${scheduleSummary(task)}</span></div>
-          ${task.last_completed ? html`<div><span class="muted">Last done</span><span>${formatDate(task.last_completed)}</span></div>` : nothing}
+          ${task.last_completed ? html`<div><span class="muted">Last done</span><span>${formatShortDate(task.last_completed, fmt)}</span></div>` : nothing}
           ${area ? html`<div><span class="muted">Room</span><span>${area}</span></div>` : nothing}
           ${task.assignees.length ? html`<div><span class="muted">Who</span><span>${task.assignees.map((p) => personName(this.hass, p) ?? p).join(", ")}</span></div>` : nothing}
           ${task.labels.length ? html`<div><span class="muted">Tags</span><span>${task.labels.map((l) => this._tagName(l)).join(", ")}</span></div>` : nothing}
@@ -269,7 +317,7 @@ export class UpkeepTaskDialog extends LitElement {
             : html`<ul class="history">
                 ${this._history.map(
                   (h) => html`<li>
-                    <span>${new Date(h.completed_at).toLocaleString(this.hass.locale?.language, { dateStyle: "medium", timeStyle: "short" })}</span>
+                    <span>${formatDateTime(h.completed_at, fmt)}</span>
                     ${h.completed_by ? html`<span class="muted">by ${personName(this.hass, h.completed_by) ?? h.completed_by}</span>` : nothing}
                     ${h.due_at_completion && h.completed_at.slice(0, 10) > h.due_at_completion ? html`<span class="chip">late</span>` : nothing}
                     ${h.note ? html`<div class="muted note">${h.note}</div>` : nothing}
@@ -297,6 +345,33 @@ export class UpkeepTaskDialog extends LitElement {
     `;
   }
 
+  private _renderFloatingAnchor() {
+    const d = this._draft;
+    const editing = !!this.task;
+    const options: { value: Draft["floating_from"]; label: string }[] = [
+      { value: "due", label: editing ? "Next due on" : "First due on" },
+      { value: "done", label: "Last done on" },
+    ];
+    return html`<div class="anchor">
+      <div class="segmented small" role="radiogroup" aria-label="Count from">
+        ${options.map(
+          (o) => html`<label class=${d.floating_from === o.value ? "selected" : ""}>
+            <input type="radio" name="floating-from" .value=${o.value} .checked=${d.floating_from === o.value}
+              @change=${() => this._set("floating_from", o.value)} />${o.label}
+          </label>`,
+        )}
+      </div>
+      ${d.floating_from === "done"
+        ? this._dateField("Last done on", d.last_done, (v) => this._set("last_done", v))
+        : this._dateField(editing ? "Next due on" : "First due on", d.start_date, (v) => this._set("start_date", v))}
+      <p class="help">
+        ${d.floating_from === "done"
+          ? "Next due is worked out from this date plus the interval."
+          : "Due on this date, then every interval after each time it's done."}
+      </p>
+    </div>`;
+  }
+
   private _renderEdit() {
     const d = this._draft;
     const recurring = d.schedule_type !== "one_off";
@@ -320,16 +395,18 @@ export class UpkeepTaskDialog extends LitElement {
               @input=${(e: InputEvent) => this._set("name", (e.target as HTMLInputElement).value)} />
           </label>
 
-          <fieldset class="segmented">
-            <legend>Repeats</legend>
+          <div class="group">
+            <span class="group-label">Repeats</span>
+            <div class="segmented" role="radiogroup" aria-label="Repeats">
             ${SCHEDULES.map(
               (s) => html`<label class=${d.schedule_type === s.value ? "selected" : ""}>
                 <input type="radio" name="schedule" .value=${s.value} .checked=${d.schedule_type === s.value}
                   @change=${() => this._set("schedule_type", s.value)} />${s.label}
               </label>`,
             )}
-          </fieldset>
-          <p class="help">${SCHEDULES.find((s) => s.value === d.schedule_type)?.help}</p>
+            </div>
+            <p class="help">${SCHEDULES.find((s) => s.value === d.schedule_type)?.help}</p>
+          </div>
 
           ${recurring
             ? html`<div class="inline">
@@ -344,12 +421,11 @@ export class UpkeepTaskDialog extends LitElement {
                       ${UNITS.map((u) => html`<option value=${u} ?selected=${u === d.interval_unit}>${u}</option>`)}
                     </select>
                   </label>
-                  <label class="field">
-                    <span>${d.schedule_type === "fixed" ? "Starting on" : "First due"}</span>
-                    <input type="date" .value=${d.start_date}
-                      @input=${(e: InputEvent) => this._set("start_date", (e.target as HTMLInputElement).value)} />
-                  </label>
+                  ${d.schedule_type === "fixed"
+                    ? this._dateField("Starting on", d.start_date, (v) => this._set("start_date", v))
+                    : nothing}
                 </div>
+                ${d.schedule_type === "floating" ? this._renderFloatingAnchor() : nothing}
                 ${d.schedule_type === "fixed"
                   ? html`<label class="check">
                       <input type="checkbox" .checked=${d.catch_up}
@@ -357,11 +433,7 @@ export class UpkeepTaskDialog extends LitElement {
                       Catch up on missed dates one at a time
                     </label>`
                   : nothing}`
-            : html`<label class="field">
-                <span>Due by (optional)</span>
-                <input type="date" .value=${d.due_date}
-                  @input=${(e: InputEvent) => this._set("due_date", (e.target as HTMLInputElement).value)} />
-              </label>`}
+            : this._dateField("Due by (optional)", d.due_date, (v) => this._set("due_date", v))}
 
           <label class="field">
             <span>Room</span>
@@ -421,11 +493,11 @@ export class UpkeepTaskDialog extends LitElement {
               <input type="number" min="0" max="365" .value=${String(d.warn_days)}
                 @input=${(e: InputEvent) => this._set("warn_days", Number((e.target as HTMLInputElement).value))} />
             </label>
-            <label class="field">
+            <div class="field">
               <span>Icon</span>
-              <input .value=${d.icon} placeholder="mdi:wrench"
-                @input=${(e: InputEvent) => this._set("icon", (e.target as HTMLInputElement).value)} />
-            </label>
+              <upkeep-icon-picker .value=${d.icon}
+                @value-changed=${(e: CustomEvent) => this._set("icon", e.detail.value)}></upkeep-icon-picker>
+            </div>
             <label class="field">
               <span>Notes</span>
               <textarea rows="3" .value=${d.description}
@@ -597,6 +669,18 @@ export class UpkeepTaskDialog extends LitElement {
       .inline .field:first-child {
         flex: 0 0 80px;
       }
+      .anchor {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .anchor .help {
+        margin: 0;
+      }
+      .segmented.small label {
+        padding: 6px;
+        font-size: 13px;
+      }
       fieldset {
         border: none;
         margin: 0;
@@ -607,12 +691,20 @@ export class UpkeepTaskDialog extends LitElement {
         border: 1px solid var(--divider-color, #e0e0e0);
         border-radius: 20px;
         overflow: hidden;
-        margin-top: 18px;
         position: relative;
+        flex-shrink: 0;
       }
-      .segmented legend {
-        position: absolute;
-        top: -18px;
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .group-label {
+        font-size: 12px;
+        color: var(--secondary-text-color);
+      }
+      .group .help {
+        margin: 0;
       }
       .segmented label {
         flex: 1;

@@ -244,3 +244,35 @@ async def test_services_fail_when_not_loaded(hass: HomeAssistant, entry: MockCon
     await hass.config_entries.async_unload(entry.entry_id)
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "complete", {"task_id": "x"}, blocking=True)
+
+
+async def test_floating_task_from_last_done(hass: HomeAssistant, manager: TaskManager) -> None:
+    """A floating task can be anchored on when it was last done instead of a due date."""
+    task = await create(
+        hass,
+        name="Replace smoke alarm battery",
+        schedule_type="floating",
+        interval={"value": 6, "unit": "months"},
+        last_completed="2025-10-01",
+    )
+    assert task["last_completed"] == "2025-10-01"
+    assert task["next_due"] == "2026-04-01"
+
+    # Switching to a due date clears the last-done anchor.
+    result = await hass.services.async_call(
+        DOMAIN,
+        "update_task",
+        {"task_id": task["id"], "last_completed": None, "start_date": "2026-02-01"},
+        blocking=True,
+        return_response=True,
+    )
+    assert result["task"]["next_due"] == "2026-02-01"
+
+    with pytest.raises(ServiceValidationError):
+        await create(
+            hass,
+            name="Future",
+            schedule_type="floating",
+            interval={"value": 1, "unit": "months"},
+            last_completed="2026-02-01",
+        )

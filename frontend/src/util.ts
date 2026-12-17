@@ -1,5 +1,6 @@
 /** Pure helpers shared by the panel and the card. No DOM, no Lit. */
 
+import { type DateFormat, dateFormat, formatShortDate } from "./dates.ts";
 import type { HomeAssistant, Interval, Label, Task, TaskStatus } from "./types.ts";
 
 export type GroupBy = "status" | "area" | "person" | "label" | "none";
@@ -100,22 +101,11 @@ export function formatInterval(interval: Interval | null): string {
   return interval.value === 1 ? `Every ${unit}` : `Every ${interval.value} ${interval.unit}`;
 }
 
-export function formatDate(iso: string, locale?: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(y, m - 1, d);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(locale, {
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
-}
-
 /** Short due text for a task, e.g. "3 days overdue", "Today", "In 5 days". */
-export function formatDue(task: Task, locale?: string): string {
+export function formatDue(task: Task, fmt: DateFormat = dateFormat()): string {
   if (task.status === "done") return "Done";
   if (task.status === "snoozed" && task.snoozed_until) {
-    return `Snoozed until ${formatDate(task.snoozed_until, locale)}`;
+    return `Snoozed until ${formatShortDate(task.snoozed_until, fmt)}`;
   }
   const days = task.days_until_due;
   if (days === null || task.next_due === null) return "No due date";
@@ -123,7 +113,7 @@ export function formatDue(task: Task, locale?: string): string {
   if (days === 0) return "Today";
   if (days === 1) return "Tomorrow";
   if (days < 14) return `In ${days} days`;
-  return formatDate(task.next_due, locale);
+  return formatShortDate(task.next_due, fmt);
 }
 
 export function scheduleSummary(task: Task): string {

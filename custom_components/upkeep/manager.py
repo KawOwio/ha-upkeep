@@ -51,7 +51,7 @@ type ChangeAction = Literal["created", "updated", "removed"]
 type ChangeListener = Callable[[ChangeAction, Task], None]
 
 # Fields that change how next_due is computed.
-_SCHEDULE_FIELDS = {"schedule_type", "interval", "start_date", "due_date"}
+_SCHEDULE_FIELDS = {"schedule_type", "interval", "start_date", "due_date", "last_completed"}
 
 
 class UpkeepStore(Store[dict[str, Any]]):
@@ -342,6 +342,10 @@ class TaskManager:
         if task.schedule_type is not ScheduleType.ONE_OFF and task.interval is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="interval_required"
+            )
+        if task.last_completed and task.last_completed > self.today():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="last_completed_in_future"
             )
 
     @callback

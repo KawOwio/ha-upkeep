@@ -94,11 +94,15 @@
         },
         "start_date": {
           "name": "Start date",
-          "description": "First due date; for fixed tasks also the anchor of the calendar schedule."
+          "description": "First due date (floating tasks: use this or Last done); for fixed tasks also the anchor of the calendar schedule."
         },
         "due_date": {
           "name": "Due date",
           "description": "Due date of a one-off task."
+        },
+        "last_completed": {
+          "name": "Last done",
+          "description": "When it was last done, if before it was added. A floating task is then next due this date plus the interval."
         },
         "warn_days": {
           "name": "Warn days",
@@ -165,6 +169,10 @@
         "due_date": {
           "name": "Due date",
           "description": "Due date of a one-off task."
+        },
+        "last_completed": {
+          "name": "Last done",
+          "description": "When it was last done, if before it was added. A floating task is then next due this date plus the interval."
         },
         "warn_days": {
           "name": "Warn days",
@@ -249,6 +257,9 @@
     },
     "entity_not_task": {
       "message": "{entity_id} is not an Upkeep task entity."
+    },
+    "last_completed_in_future": {
+      "message": "The last done date can't be in the future."
     }
   },
   "entity": {
