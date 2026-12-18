@@ -144,9 +144,7 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
             options.get(CONF_NOTIFY_UNASSIGNED, DEFAULT_NOTIFY_UNASSIGNED),
         )
         if services:
-            await async_send(
-                hass, services, data["name"], message, _task_data(data["task_id"])
-            )
+            await async_send(hass, services, data["name"], message, _task_data(data["task_id"]))
 
     @callback
     def on_action(event: Event) -> None:
