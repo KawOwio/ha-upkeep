@@ -115,7 +115,9 @@ data:
 
 Upkeep notifies people on their phones by itself, no automation needed. When a
 task becomes due or overdue, each person assigned to it gets a notification on
-their Companion app phone, with **Mark done** and **Snooze 1 day** buttons.
+their Companion app phone. The task's name is the title, with "Due today",
+"Overdue" or "Due in 3 days" under it, and **Mark done** and **Snooze 1 day**
+buttons.
 A person's phones are the Companion app devices tracked by their person entity
 (Settings → People). Tasks with nobody assigned send no notification unless you
 choose otherwise.

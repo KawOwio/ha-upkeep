@@ -40,10 +40,10 @@ EVENT_NOTIFICATION_ACTION = "mobile_app_notification_action"
 ACTION_DONE = "UPKEEP_DONE_"
 ACTION_SNOOZE = "UPKEEP_SNOOZE_"
 
-TITLES = {
+# Shown under the task name, which is the notification's title.
+MESSAGES = {
     EVENT_TASK_DUE: "Due today",
     EVENT_TASK_OVERDUE: "Overdue",
-    EVENT_TASK_UPCOMING: "Coming up",
 }
 
 
@@ -131,12 +131,13 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
         ):
             return
         data = event.data
-        message = data["name"]
         if event.event_type == EVENT_TASK_UPCOMING:
             if not data.get("notify_upcoming") or not data.get("next_due"):
                 return
             days = (date.fromisoformat(data["next_due"]) - dt_util.now().date()).days
-            message = f"{message}, due {'tomorrow' if days == 1 else f'in {days} days'}"
+            message = f"Due {'tomorrow' if days == 1 else f'in {days} days'}"
+        else:
+            message = MESSAGES[event.event_type]
         services = notify_targets(
             hass,
             data.get("assignees", []),
@@ -144,7 +145,7 @@ def async_setup_notifications(hass: HomeAssistant, entry: UpkeepConfigEntry) -> 
         )
         if services:
             await async_send(
-                hass, services, TITLES[event.event_type], message, _task_data(data["task_id"])
+                hass, services, data["name"], message, _task_data(data["task_id"])
             )
 
     @callback
