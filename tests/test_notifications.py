@@ -82,8 +82,8 @@ async def test_assigned_task_goes_to_their_phone(
 
     assert [c.service for c in phones] == ["mobile_app_sam_s_pixel"]
     call = phones[0].data
-    assert call["title"] == "Due today"
-    assert call["message"] == "Walk dog"
+    assert call["title"] == "Walk dog"
+    assert call["message"] == "Due today"
     assert call["data"]["url"] == f"/upkeep?task={task['id']}"
     assert [a["title"] for a in call["data"]["actions"]] == ["Mark done", "Snooze 1 day"]
 
@@ -106,7 +106,8 @@ async def test_unassigned_task_goes_to_everyone_when_chosen(
     await hass.async_block_till_done()
 
     assert sorted(c.service for c in phones) == ["mobile_app_alex_phone", "mobile_app_sam_s_pixel"]
-    assert phones[0].data["title"] == "Overdue"
+    assert phones[0].data["title"] == "Descale kettle"
+    assert phones[0].data["message"] == "Overdue"
 
 
 async def test_options_limit_notifications(
@@ -231,5 +232,5 @@ async def test_coming_up_only_for_tasks_that_ask(
 
     assert sorted(e.data["name"] for e in events) == ["Clean gutters", "Service boiler"]
     assert [(c.data["title"], c.data["message"]) for c in phones] == [
-        ("Coming up", "Service boiler, due in 7 days")
+        ("Service boiler", "Due in 7 days")
     ]
