@@ -55,6 +55,7 @@ export class UpkeepIconPicker extends LitElement {
 
   private _onInput(e: InputEvent) {
     this._query = (e.target as HTMLInputElement).value;
+    this._open = true;
     this._filter();
     // Typing a full name by hand still works without picking from the list.
     const typed = this._query.trim();
@@ -64,6 +65,15 @@ export class UpkeepIconPicker extends LitElement {
 
   private _onFocusOut(e: FocusEvent) {
     if (!this.renderRoot.contains(e.relatedTarget as Node)) this._open = false;
+  }
+
+  /**
+   * Keep focus in the search field while the grid is pressed. Safari doesn't
+   * focus a clicked button, so the field would just blur and close the grid
+   * before the click could pick the icon.
+   */
+  private _keepFocus(e: MouseEvent) {
+    e.preventDefault();
   }
 
   render() {
@@ -78,6 +88,7 @@ export class UpkeepIconPicker extends LitElement {
           placeholder="Search icons, e.g. dog, filter, boiler"
           .value=${this._query}
           @focus=${this._show}
+          @click=${this._show}
           @input=${this._onInput}
           @keydown=${(e: KeyboardEvent) => {
             if (e.key === "Escape") this._open = false;
@@ -93,7 +104,7 @@ export class UpkeepIconPicker extends LitElement {
           : nothing}
       </div>
       ${this._open
-        ? html`<div class="grid" role="listbox">
+        ? html`<div class="grid" role="listbox" @mousedown=${this._keepFocus}>
             ${this._results.length
               ? this._results.map(
                   (name) => html`<button type="button" role="option" title=${name}
